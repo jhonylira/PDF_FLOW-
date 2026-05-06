@@ -1,0 +1,16 @@
+# Servidor web
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.12
+aiofiles==24.1.0
+
+# PDF
+pymupdf==1.24.14
+pikepdf==9.4.2
+pillow==11.0.0
+
+# OCR (opcional — requer Tesseract instalado separadamente)
+pytesseract==0.3.13
+
+# App Windows (tray icon)
+pystray==0.19.5

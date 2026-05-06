@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Flow — Editor de PDF Profissional</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="header-inner">
+    <a class="logo" href="#">
+      <div class="logo-mark">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <rect x="2" y="2" width="7" height="9" rx="1.5" fill="white" opacity=".9"/>
+          <rect x="11" y="2" width="7" height="5" rx="1.5" fill="white" opacity=".6"/>
+          <rect x="11" y="9" width="7" height="9" rx="1.5" fill="white" opacity=".75"/>
+          <rect x="2" y="13" width="7" height="5" rx="1.5" fill="white" opacity=".5"/>
+        </svg>
+      </div>
+      <span>PDF<strong>Flow</strong></span>
+    </a>
+    <nav class="nav">
+      <a href="#organizar" class="nav-link">Organizar</a>
+      <a href="#otimizar" class="nav-link">Otimizar</a>
+    </nav>
+    <div class="header-badge">
+      <span class="badge-dot"></span>
+      Servidor local
+    </div>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-noise"></div>
+  <div class="hero-grid"></div>
+  <div class="hero-inner">
+    <div class="hero-tag">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
+      Processamento 100% local — nenhum arquivo enviado para a nuvem
+    </div>
+    <h1 class="hero-title">
+      Edite PDFs grandes<br>
+      <span class="hero-gradient">sem limitações</span>
+    </h1>
+    <p class="hero-sub">Arquivos de até <strong>300 MB</strong>. Rápido, seguro e profissional.</p>
+    <div class="hero-stats">
+      <div class="stat"><span class="stat-num">9</span><span class="stat-label">ferramentas</span></div>
+      <div class="stat-div"></div>
+      <div class="stat"><span class="stat-num">300</span><span class="stat-label">MB por arquivo</span></div>
+      <div class="stat-div"></div>
+      <div class="stat"><span class="stat-num">0</span><span class="stat-label">dados enviados</span></div>
+    </div>
+  </div>
+  <div class="hero-scroll">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+  </div>
+</section>
+
+<!-- TOOLS -->
+<main class="container">
+
+  <section id="organizar" class="tools-section">
+    <div class="section-header">
+      <div class="section-label">
+        <div class="section-dot dot-red"></div>
+        Organizar PDF
+      </div>
+      <p class="section-desc">Gerencie a estrutura e o conteúdo dos seus documentos</p>
+    </div>
+    <div class="tools-grid">
+
+      <div class="tool-card" data-tool="merge" data-color="red">
+        <div class="card-glow glow-red"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-red">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M4 6h7v2H6v10h12v-4h2v6H4V6zm9-4l5 5-5 5V9h-3V7h3V2z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Juntar PDF</h3>
+            <p>Combine múltiplos arquivos PDF em um único documento</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <div class="tool-card" data-tool="split" data-color="orange">
+        <div class="card-glow glow-orange"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-orange">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4h-6zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5-5.01L14 4z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Dividir PDF</h3>
+            <p>Separe um PDF em partes ou intervalos de páginas</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <div class="tool-card" data-tool="splitsize" data-color="cyan">
+        <div class="card-glow glow-cyan"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-cyan">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Dividir por Tamanho</h3>
+            <p>Separe o PDF em partes limitadas a 20, 25 ou 30 MB</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <div class="tool-card" data-tool="remove" data-color="rose">
+        <div class="card-glow glow-rose"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-rose">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Remover páginas</h3>
+            <p>Delete páginas indesejadas do seu documento</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <div class="tool-card" data-tool="extract" data-color="blue">
+        <div class="card-glow glow-blue"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-blue">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Extrair páginas</h3>
+            <p>Salve páginas selecionadas como um novo PDF</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <div class="tool-card" data-tool="organize" data-color="violet">
+        <div class="card-glow glow-violet"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-violet">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Organizar PDF</h3>
+            <p>Reordene páginas arrastando e soltando</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section id="otimizar" class="tools-section">
+    <div class="section-header">
+      <div class="section-label">
+        <div class="section-dot dot-green"></div>
+        Otimizar PDF
+      </div>
+      <p class="section-desc">Melhore a qualidade e corrija problemas nos seus arquivos</p>
+    </div>
+    <div class="tools-grid">
+
+      <div class="tool-card" data-tool="compress" data-color="green">
+        <div class="card-glow glow-green"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-green">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm0 8H5v2h14v-2z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Comprimir PDF</h3>
+            <p>Reduza o tamanho do arquivo mantendo a qualidade</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <div class="tool-card" data-tool="repair" data-color="teal">
+        <div class="card-glow glow-teal"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-teal">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Reparar PDF</h3>
+            <p>Corrija PDFs corrompidos ou com erros estruturais</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <div class="tool-card" data-tool="ocr" data-color="amber">
+        <div class="card-glow glow-amber"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-amber">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M19 5h-6v6h6V5zm-6 8h1.5v1.5H13V13zm1.5 1.5H16V16h-1.5v-1.5zM16 13h1.5v1.5H16V13zm-3 3h1.5v1.5H13V16zm1.5 1.5H16V19h-1.5v-1.5zM16 16h1.5v1.5H16V16zm1.5-1.5H19V16h-1.5v-1.5zm0 3H19V19h-1.5v-1.5zM22 7h-2V4h-3V2h5v5zm0 15v-5h-2v3h-3v2h5zM2 22h5v-2H4v-3H2v5zM2 2v5h2V4h3V2H2z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>OCR PDF</h3>
+            <p>Torne documentos escaneados pesquisáveis e editáveis</p>
+          </div>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modal">
+    <button class="modal-close" id="modalClose" aria-label="Fechar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="modal-content" id="modalContent"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast-container" id="toastContainer"></div>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="footer-logo">
+      <div class="logo-mark logo-mark-sm">
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none">
+          <rect x="2" y="2" width="7" height="9" rx="1.5" fill="white" opacity=".9"/>
+          <rect x="11" y="2" width="7" height="5" rx="1.5" fill="white" opacity=".6"/>
+          <rect x="11" y="9" width="7" height="9" rx="1.5" fill="white" opacity=".75"/>
+          <rect x="2" y="13" width="7" height="5" rx="1.5" fill="white" opacity=".5"/>
+        </svg>
+      </div>
+      PDF<strong>Flow</strong>
+    </div>
+    <p>Seus arquivos são processados localmente e nunca enviados para servidores externos.</p>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

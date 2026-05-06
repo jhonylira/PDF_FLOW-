@@ -1,0 +1,52 @@
+# ── Python ────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+*.spec
+
+# ── Virtual Environment ──────────────────────────────
+venv/
+.venv/
+env/
+
+# ── IDE / Editor ─────────────────────────────────────
+.vscode/
+.idea/
+.claude/
+.gemini/
+*.swp
+*.swo
+*~
+
+# ── OS ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── PyInstaller ──────────────────────────────────────
+dist/
+build/
+*.manifest
+*.spec
+
+# ── Instalador (Inno Setup output) ───────────────────
+installer/Output/
+
+# ── Temporários ──────────────────────────────────────
+*.log
+*.tmp
+*.bak
+
+# ── Pytest ───────────────────────────────────────────
+.pytest_cache/
+htmlcov/
+.coverage
+
+# ── Assets gerados (ícones são regenerados pelo build)
+assets/icon.ico
+assets/icon.png
