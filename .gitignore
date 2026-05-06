@@ -37,6 +37,10 @@ build/
 # ── Instalador (Inno Setup output) ───────────────────
 installer/Output/
 
+# Pasta dist é ignorada, exceto o LEIA-ME de distribuição
+dist/
+!dist/LEIA-ME.txt
+
 # ── Temporários ──────────────────────────────────────
 *.log
 *.tmp
