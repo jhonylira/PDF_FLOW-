@@ -1,7 +1,10 @@
-const API = 'http://localhost:8000';
+// Usa o mesmo endereço de onde a página foi carregada (ex.: http://127.0.0.1:8000).
+// Evita falhas quando "localhost" resolve para IPv6 (::1) e o servidor só escuta IPv4.
+const API = location.protocol.startsWith('http') ? location.origin : 'http://127.0.0.1:8000';
 
 // ── UTILS ──────────────────────────────────────────────────────────────────
 const fmt = b => b < 1048576 ? (b/1024).toFixed(1)+' KB' : (b/1048576).toFixed(1)+' MB';
+const pct = (a, b) => b > 0 ? Math.round((1 - b/a) * 100) : 0;
 
 const svgCheck = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>`;
 const svgX     = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
@@ -18,10 +21,9 @@ function toast(msg, type = 'info') {
   setTimeout(() => {
     el.style.animation = 'toastOut .25s ease forwards';
     el.addEventListener('animationend', () => el.remove());
-  }, 4000);
+  }, 5000);
 }
 
-// Add toastOut keyframe dynamically
 const style = document.createElement('style');
 style.textContent = `@keyframes toastOut { to { opacity:0; transform:translateX(16px) scale(.96); } }`;
 document.head.appendChild(style);
@@ -35,7 +37,15 @@ function closeModal() {
   const overlay = document.getElementById('modalOverlay');
   overlay.classList.remove('open');
   document.body.style.overflow = '';
-  setTimeout(() => { document.getElementById('modalContent').innerHTML = ''; }, 250);
+  // Gancho opcional: ferramentas podem registrar limpeza ao fechar (ex.: Assinar)
+  if (typeof window.__onModalClose === 'function') {
+    try { window.__onModalClose(); } catch {}
+    window.__onModalClose = null;
+  }
+  setTimeout(() => {
+    document.getElementById('modalContent').innerHTML = '';
+    document.getElementById('modal').classList.remove('modal-wide');
+  }, 250);
 }
 
 function setProgress(wrap, pct, label = '') {
@@ -49,6 +59,77 @@ function setLoading(btn, loading) {
   btn.disabled = loading;
   btn.classList.toggle('loading', loading);
 }
+
+// ── HISTORY ────────────────────────────────────────────────────────────────
+const HISTORY_KEY = 'pdfflow_history';
+
+function historyAdd(name, tool, size) {
+  const history = historyGet();
+  history.unshift({ name, tool, size: fmt(size), date: new Date().toLocaleString('pt-BR') });
+  if (history.length > 20) history.pop();
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+}
+
+function historyGet() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
+}
+
+function historyRender() {
+  const list = document.getElementById('historyList');
+  const items = historyGet();
+  if (!items.length) {
+    list.innerHTML = `<div class="history-empty">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      <p>Nenhum arquivo processado ainda</p>
+    </div>`;
+    return;
+  }
+  list.innerHTML = items.map(it => `
+    <div class="history-item">
+      <div class="history-item-icon">${svgFile}</div>
+      <div class="history-item-info">
+        <span class="history-item-name">${it.name}</span>
+        <span class="history-item-meta">${it.tool} · ${it.size} · ${it.date}</span>
+      </div>
+    </div>`).join('');
+}
+
+function openHistory() {
+  historyRender();
+  document.getElementById('historyOverlay').classList.add('open');
+}
+function closeHistory() {
+  document.getElementById('historyOverlay').classList.remove('open');
+}
+
+document.getElementById('historyBtn').onclick = openHistory;
+document.getElementById('historyClose').onclick = closeHistory;
+document.getElementById('historyOverlay').onclick = e => {
+  if (e.target === document.getElementById('historyOverlay')) closeHistory();
+};
+document.getElementById('historyClear').onclick = () => {
+  localStorage.removeItem(HISTORY_KEY);
+  historyRender();
+};
+
+// ── DARK MODE ──────────────────────────────────────────────────────────────
+const THEME_KEY = 'pdfflow_theme';
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem(THEME_KEY, theme);
+}
+
+(function initTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  applyTheme(saved || preferred);
+})();
+
+document.getElementById('themeToggle').onclick = () => {
+  const current = document.documentElement.getAttribute('data-theme');
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+};
 
 // ── DROP ZONE BUILDER ──────────────────────────────────────────────────────
 function makeDropZone(id, opts = {}) {
@@ -147,11 +228,14 @@ function xhrUpload(endpoint, formData, progressWrap, filename) {
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         if (progressWrap) setProgress(progressWrap, 100, 'Concluído!');
+        const origSize = xhr.getResponseHeader('X-Original-Size');
+        const compSize = xhr.getResponseHeader('X-Compressed-Size');
+        const engine = xhr.getResponseHeader('X-Compression-Engine');
         const url = URL.createObjectURL(xhr.response);
         const a = document.createElement('a'); a.href = url; a.download = filename;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        resolve(xhr);
+        resolve({ xhr, origSize, compSize, engine });
       } else {
         const reader = new FileReader();
         reader.onload = () => {
@@ -168,7 +252,7 @@ function xhrUpload(endpoint, formData, progressWrap, filename) {
 }
 
 // ── GENERIC ACTION ─────────────────────────────────────────────────────────
-function simpleAction(dzId, listId, btnId, pwId, endpoint, filename, buildFd, successMsg) {
+function simpleAction(dzId, listId, btnId, pwId, endpoint, filename, buildFd, successMsg, toolLabel) {
   const dz = makeDropZone(dzId, { list: listId, single: true, onChange: fs => {
     document.getElementById(btnId).disabled = fs.length === 0;
   }});
@@ -186,8 +270,14 @@ function simpleAction(dzId, listId, btnId, pwId, endpoint, filename, buildFd, su
     setProgress(pw, 5, 'Iniciando...');
 
     try {
-      await xhrUpload(endpoint, fd, pw, filename);
-      toast(successMsg, 'success');
+      const { origSize, compSize } = await xhrUpload(endpoint, fd, pw, filename);
+      historyAdd(files[0].name, toolLabel || endpoint, files[0].size);
+      if (origSize && compSize) {
+        const saved = pct(+origSize, +compSize);
+        toast(`${successMsg} · ${fmt(+origSize)} → ${fmt(+compSize)} (${saved}% menor)`, 'success');
+      } else {
+        toast(successMsg, 'success');
+      }
       closeModal();
     } catch (e) {
       toast(e.message, 'error');
@@ -227,6 +317,7 @@ function toolMerge() {
     setProgress(pw, 5, 'Preparando arquivos...');
     try {
       await xhrUpload('/api/merge', fd, pw, 'merged.pdf');
+      historyAdd(files[0].name, 'Juntar PDF', files.reduce((s, f) => s + f.size, 0));
       toast('PDFs juntados com sucesso!', 'success');
       closeModal();
     } catch (e) {
@@ -320,6 +411,7 @@ function toolSplit() {
     setProgress(pw, 5, 'Iniciando divisão...');
     try {
       await xhrUpload('/api/split', fd, pw, 'dividido.zip');
+      historyAdd(files[0].name, 'Dividir PDF', files[0].size);
       toast('PDF dividido! Arquivo ZIP baixado.', 'success');
       closeModal();
     } catch(e) {
@@ -347,7 +439,7 @@ function toolRemove() {
     const p = document.getElementById('pagesInput').value.trim();
     if (!p) { toast('Informe as páginas a remover', 'error'); return false; }
     fd.append('pages', p);
-  }, 'Páginas removidas com sucesso!');
+  }, 'Páginas removidas com sucesso!', 'Remover páginas');
 }
 
 function toolExtract() {
@@ -367,7 +459,7 @@ function toolExtract() {
     const p = document.getElementById('pagesInput').value.trim();
     if (!p) { toast('Informe as páginas a extrair', 'error'); return false; }
     fd.append('pages', p);
-  }, 'Páginas extraídas com sucesso!');
+  }, 'Páginas extraídas com sucesso!', 'Extrair páginas');
 }
 
 function toolOrganize() {
@@ -450,6 +542,7 @@ function toolOrganize() {
     setProgress(pw, 5, 'Reorganizando páginas...');
     try {
       await xhrUpload('/api/organize', fd, pw, 'organizado.pdf');
+      historyAdd(files[0].name, 'Organizar PDF', files[0].size);
       toast('PDF organizado com sucesso!', 'success');
       closeModal();
     } catch(e) {
@@ -462,28 +555,101 @@ function toolOrganize() {
 
 function toolCompress() {
   openModal(`
-    ${modalHeader('Comprimir PDF', 'Reduza o tamanho do arquivo mantendo qualidade',
+    ${modalHeader('Comprimir PDF', 'Reduza o tamanho do arquivo com controle profissional',
       'bg-green', `<svg viewBox="0 0 24 24" fill="white"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm0 8H5v2h14v-2z"/></svg>`)}
+    <div class="engine-badge" id="engineBadge"></div>
     ${dropZoneHTML('dz', 'fl', false, 'Máx. 300 MB')}
-    <div class="form-group">
-      <label>Nível de compressão</label>
-      <div class="compress-levels">
-        <button class="level-btn" data-level="low">
-          <span class="level-emoji">🟢</span>Baixo<small>Melhor qualidade</small>
-        </button>
-        <button class="level-btn active" data-level="medium">
-          <span class="level-emoji">🟡</span>Médio<small>Equilibrado</small>
-        </button>
-        <button class="level-btn" data-level="high">
-          <span class="level-emoji">🔴</span>Alto<small>Menor tamanho</small>
-        </button>
+    <div class="analyze-card" id="analyzeCard" style="display:none">
+      <div class="analyze-row"><span class="analyze-label">Páginas</span><span class="analyze-val" id="anPages">—</span></div>
+      <div class="analyze-row"><span class="analyze-label">Imagens</span><span class="analyze-val" id="anImgs">—</span></div>
+      <div class="analyze-row"><span class="analyze-label">Tamanho atual</span><span class="analyze-val" id="anSize">—</span></div>
+      <div class="analyze-row"><span class="analyze-label">DPI máximo</span><span class="analyze-val" id="anDpi">—</span></div>
+    </div>
+
+    <div class="mode-tabs">
+      <button class="mode-tab active" data-mode="level">⚙️ Por nível</button>
+      <button class="mode-tab" data-mode="target">🎯 Por tamanho-alvo</button>
+    </div>
+
+    <!-- MODO: POR NÍVEL -->
+    <div class="mode-panel" id="modeLevel">
+      <div class="form-group">
+        <label>Nível de compressão <span style="color:var(--muted);font-weight:400;font-size:.74rem">(estimativa após upload)</span></label>
+        <div class="compress-levels compress-levels-4">
+          <button class="level-btn" data-level="low"><span class="level-emoji">🟢</span>Baixo<small class="level-est" data-est="low">Melhor qualidade</small></button>
+          <button class="level-btn active" data-level="medium"><span class="level-emoji">🟡</span>Médio<small class="level-est" data-est="medium">Equilibrado</small></button>
+          <button class="level-btn" data-level="high"><span class="level-emoji">🟠</span>Alto<small class="level-est" data-est="high">Menor tamanho</small></button>
+          <button class="level-btn" data-level="extreme"><span class="level-emoji">🔴</span>Extremo<small class="level-est" data-est="extreme">Máxima redução</small></button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="checkbox-row">
+          <input type="checkbox" id="grayscaleChk">
+          <span>Converter para escala de cinza <small style="color:var(--muted)">(reduz mais, perde cor)</small></span>
+        </label>
       </div>
     </div>
+
+    <!-- MODO: POR TAMANHO-ALVO -->
+    <div class="mode-panel" id="modeTarget" style="display:none">
+      <div class="form-group">
+        <label>Tamanho-alvo do arquivo final</label>
+        <div class="target-quick" id="targetQuick">
+          <button class="target-q-btn" data-mb="5">5 MB</button>
+          <button class="target-q-btn" data-mb="10">10 MB</button>
+          <button class="target-q-btn active" data-mb="20">20 MB</button>
+          <button class="target-q-btn" data-mb="30">30 MB</button>
+          <button class="target-q-btn" data-mb="50">50 MB</button>
+        </div>
+        <input type="number" id="targetMb" placeholder="Ou digite um valor personalizado em MB" min="0.5" max="300" step="0.5" value="20">
+        <div class="hint">O app tentará vários níveis até atingir esse tamanho ou abaixo</div>
+      </div>
+      <div class="form-group">
+        <label>Estratégia de compressão</label>
+        <div class="priority-grid" id="priorityGrid">
+          <button class="priority-btn active" data-priority="text">
+            <span class="priority-emoji">📝</span>
+            <strong>Preservar texto</strong>
+            <small>Texto intacto, comprime só imagens. Pode não bater o alvo</small>
+          </button>
+          <button class="priority-btn" data-priority="balanced">
+            <span class="priority-emoji">⚖️</span>
+            <strong>Equilibrado</strong>
+            <small>Texto preservado, escala de cinza se necessário</small>
+          </button>
+          <button class="priority-btn" data-priority="minimum">
+            <span class="priority-emoji">📦</span>
+            <strong>Tamanho mínimo</strong>
+            <small>Pode rasterizar páginas (perde busca de texto)</small>
+          </button>
+        </div>
+        <div class="warn-box" id="rasterWarn" style="display:none">
+          <strong>⚠️ Atenção:</strong> a estratégia "Tamanho mínimo" pode converter páginas em imagem para atingir o alvo — o texto deixa de ser pesquisável e copiável.
+        </div>
+      </div>
+    </div>
+
     ${progressHTML('pw')}
     ${submitBtn('btnGo', 'Comprimir PDF')}
   `);
 
   let level = 'medium';
+  let mode = 'level';
+  let priority = 'text';
+  let estimates = null;
+
+  // Tabs
+  document.querySelectorAll('.mode-tab').forEach(t => {
+    t.onclick = () => {
+      document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
+      t.classList.add('active');
+      mode = t.dataset.mode;
+      document.getElementById('modeLevel').style.display  = mode === 'level'  ? 'block' : 'none';
+      document.getElementById('modeTarget').style.display = mode === 'target' ? 'block' : 'none';
+    };
+  });
+
+  // Levels
   document.querySelectorAll('.level-btn').forEach(btn => {
     btn.onclick = () => {
       document.querySelectorAll('.level-btn').forEach(b => b.classList.remove('active'));
@@ -492,9 +658,215 @@ function toolCompress() {
     };
   });
 
-  simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/compress', 'comprimido.pdf',
-    fd => { fd.append('level', level); },
-    'PDF comprimido com sucesso!');
+  // Quick target buttons
+  document.querySelectorAll('.target-q-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.target-q-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('targetMb').value = btn.dataset.mb;
+    };
+  });
+  document.getElementById('targetMb').oninput = () => {
+    document.querySelectorAll('.target-q-btn').forEach(b => b.classList.remove('active'));
+  };
+
+  // Priority
+  document.querySelectorAll('.priority-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.priority-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      priority = btn.dataset.priority;
+      document.getElementById('rasterWarn').style.display = priority === 'minimum' ? 'block' : 'none';
+    };
+  });
+
+  // Engine badge
+  (async () => {
+    const badge = document.getElementById('engineBadge');
+    try {
+      const r = await fetch(API + '/api/gs-status');
+      const s = await r.json();
+      if (s.available) {
+        badge.className = 'engine-badge engine-pro';
+        badge.innerHTML = `<span class="engine-icon">🚀</span><span class="engine-text"><strong>Motor profissional ativo</strong> — Ghostscript ${s.version || ''}</span>`;
+      } else {
+        badge.className = 'engine-badge engine-default';
+        badge.innerHTML = `<span class="engine-icon">⚙️</span><span class="engine-text"><strong>Motor padrão (PyMuPDF)</strong> — instale o <a href="https://www.ghostscript.com/releases/gsdnld.html" target="_blank" rel="noopener">Ghostscript</a> para resultados ainda melhores em fotos</span>`;
+      }
+    } catch { badge.style.display = 'none'; }
+  })();
+
+  function paintEstimates(an) {
+    document.getElementById('anPages').textContent = an.pages;
+    document.getElementById('anImgs').textContent = `${an.image_count} (${fmt(an.image_bytes)})`;
+    document.getElementById('anSize').textContent = fmt(an.total_bytes);
+    document.getElementById('anDpi').textContent = an.max_dpi ? `${an.max_dpi} DPI` : '—';
+    document.getElementById('analyzeCard').style.display = 'block';
+    document.querySelectorAll('.level-est').forEach(el => {
+      const lvl = el.dataset.est;
+      const e = an.estimates[lvl];
+      if (e) el.textContent = `≈ ${fmt(e.bytes)} (${e.saved_pct}%↓)`;
+    });
+  }
+
+  const dz = makeDropZone('dz', { list: 'fl', single: true, onChange: async fs => {
+    const btn = document.getElementById('btnGo');
+    if (fs.length === 0) { btn.disabled = true; document.getElementById('analyzeCard').style.display = 'none'; return; }
+    btn.disabled = false;
+    const fd = new FormData(); fd.append('file', fs[0]);
+    try {
+      const r = await fetch(API + '/api/analyze', { method: 'POST', body: fd });
+      if (r.ok) { estimates = await r.json(); paintEstimates(estimates); }
+    } catch {}
+  }});
+
+  document.getElementById('btnGo').onclick = async () => {
+    const files = dz.getFiles();
+    if (!files.length) return;
+
+    if (mode === 'target') {
+      const mb = parseFloat(document.getElementById('targetMb').value);
+      if (!mb || mb <= 0) { toast('Informe um tamanho-alvo válido', 'error'); return; }
+      if (mb > 300)       { toast('Máximo permitido: 300 MB', 'error'); return; }
+      await runTargetStream(files[0], mb, priority);
+      return;
+    }
+
+    // Mode: by level (legacy fluxo)
+    const fd = new FormData();
+    fd.append('file', files[0]);
+    fd.append('level', level);
+    fd.append('grayscale', document.getElementById('grayscaleChk').checked ? 'true' : 'false');
+
+    const btn = document.getElementById('btnGo');
+    const pw = document.getElementById('pw');
+    setLoading(btn, true);
+    setProgress(pw, 5, 'Comprimindo...');
+    try {
+      const { xhr, origSize, compSize, engine } = await xhrUpload('/api/compress', fd, pw, 'comprimido.pdf');
+      historyAdd(files[0].name, 'Comprimir PDF', files[0].size);
+      if (origSize && compSize) {
+        const saved = pct(+origSize, +compSize);
+        const eng = engine === 'ghostscript' ? ' · 🚀 Ghostscript' : '';
+        toast(`PDF: ${fmt(+origSize)} → ${fmt(+compSize)} (${saved}% menor)${eng}`, 'success');
+      } else {
+        toast('PDF comprimido com sucesso!', 'success');
+      }
+      closeModal();
+    } catch(e) {
+      toast(e.message, 'error');
+      setLoading(btn, false);
+      pw.classList.remove('visible');
+    }
+  };
+
+  // ── STREAMING: target_mb com progresso em tempo real ──────────────
+  async function runTargetStream(file, targetMb, priority) {
+    const btn = document.getElementById('btnGo');
+    const pw = document.getElementById('pw');
+    setLoading(btn, true);
+    setProgress(pw, 3, `Iniciando — alvo ≤ ${targetMb} MB...`);
+
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('target_mb', targetMb.toString());
+    fd.append('priority', priority);
+
+    let resultId = null;
+    let lastSize = null;
+    let attempts = 0;
+    let targetMet = false;
+    let rasterized = false;
+
+    try {
+      const resp = await fetch(API + '/api/compress/stream', { method: 'POST', body: fd });
+      if (!resp.ok || !resp.body) {
+        let msg = `Erro ${resp.status}`;
+        try { const j = await resp.json(); msg = j.detail || msg; } catch {}
+        throw new Error(msg);
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let ev;
+          try { ev = JSON.parse(line); } catch { continue; }
+          handleStreamEvent(ev);
+        }
+      }
+      // Process any remaining buffered line
+      if (buffer.trim()) {
+        try { handleStreamEvent(JSON.parse(buffer)); } catch {}
+      }
+
+      function handleStreamEvent(ev) {
+        switch (ev.event) {
+          case 'start':
+            setProgress(pw, 5, `Analisando — alvo ${fmt(ev.target_bytes)} (${ev.priority})`);
+            break;
+          case 'attempt': {
+            const pctVal = 5 + Math.round((ev.n - 1) / ev.total * 90);
+            setProgress(pw, pctVal, `${ev.label}`);
+            break;
+          }
+          case 'result': {
+            const pctVal = 10 + Math.round(ev.n / 12 * 90);
+            const flag = ev.target_met ? '✓' : '↓';
+            setProgress(pw, Math.min(pctVal, 95),
+              `Tentativa ${ev.n}: ${fmt(ev.size)} (${ev.saved_pct}%↓) ${flag}`);
+            break;
+          }
+          case 'done':
+            attempts = ev.attempts;
+            lastSize = ev.compressed_size;
+            targetMet = ev.target_met;
+            rasterized = ev.rasterized;
+            resultId = ev.result_id;
+            setProgress(pw, 100, 'Concluído!');
+            break;
+          case 'error':
+            throw new Error(ev.message || 'Erro no processamento');
+          case 'attempt-error':
+            // não-fatal, próxima tentativa segue
+            break;
+        }
+      }
+
+      if (!resultId) throw new Error('Compressão falhou — nenhum resultado gerado');
+
+      // Baixa o arquivo final
+      const dlResp = await fetch(API + '/api/results/' + resultId);
+      if (!dlResp.ok) throw new Error('Falha ao baixar resultado');
+      const blob = await dlResp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'comprimido.pdf';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      historyAdd(file.name, 'Comprimir PDF (alvo)', file.size);
+      const saved = pct(file.size, lastSize);
+      let msg = `PDF: ${fmt(file.size)} → ${fmt(lastSize)} (${saved}% menor) · ${attempts} tentativa${attempts > 1 ? 's' : ''}`;
+      if (!targetMet) msg += ' (alvo não atingido — melhor esforço)';
+      if (rasterized)  msg += ' · páginas rasterizadas';
+      toast(msg, targetMet ? 'success' : 'info');
+      closeModal();
+
+    } catch (e) {
+      toast(e.message, 'error');
+      setLoading(btn, false);
+      pw.classList.remove('visible');
+    }
+  }
 }
 
 function toolRepair() {
@@ -509,7 +881,7 @@ function toolRepair() {
     ${submitBtn('btnGo', 'Reparar PDF')}
   `);
   simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/repair', 'reparado.pdf',
-    () => {}, 'PDF reparado com sucesso!');
+    () => {}, 'PDF reparado com sucesso!', 'Reparar PDF');
 }
 
 function toolOcr() {
@@ -531,7 +903,7 @@ function toolOcr() {
   `);
   simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/ocr', 'ocr.pdf',
     fd => { fd.append('lang', document.getElementById('langSel').value); },
-    'OCR aplicado com sucesso!');
+    'OCR aplicado com sucesso!', 'OCR PDF');
 }
 
 function toolSplitSize() {
@@ -542,27 +914,16 @@ function toolSplitSize() {
     <div class="form-group">
       <label>Tamanho máximo por parte</label>
       <div class="size-levels" id="sizeLevels">
-        <button class="size-btn" data-mb="10">
-          <span class="size-value">10</span>MB<small>E-mail</small>
-        </button>
-        <button class="size-btn active" data-mb="20">
-          <span class="size-value">20</span>MB<small>Padrão</small>
-        </button>
-        <button class="size-btn" data-mb="25">
-          <span class="size-value">25</span>MB<small>Gmail</small>
-        </button>
-        <button class="size-btn" data-mb="30">
-          <span class="size-value">30</span>MB<small>SEI / Gov</small>
-        </button>
+        <button class="size-btn" data-mb="10"><span class="size-value">10</span>MB<small>E-mail</small></button>
+        <button class="size-btn active" data-mb="20"><span class="size-value">20</span>MB<small>Padrão</small></button>
+        <button class="size-btn" data-mb="25"><span class="size-value">25</span>MB<small>Gmail</small></button>
+        <button class="size-btn" data-mb="30"><span class="size-value">30</span>MB<small>SEI / Gov</small></button>
       </div>
     </div>
     <div class="form-group">
       <label>Ou defina um valor personalizado</label>
       <input type="number" id="customMb" placeholder="Ex: 15" min="1" max="300" step="1">
       <div class="hint">Valor em MB — sobrescreve a seleção acima se preenchido</div>
-    </div>
-    <div style="background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:16px;font-size:.78rem;color:var(--muted);line-height:1.5">
-      <strong style="color:var(--text2)">Como funciona:</strong> O PDF é dividido em partes onde cada arquivo gerado não ultrapassa o limite escolhido. Ideal para envio por e-mail ou upload em sistemas com restrição de tamanho.
     </div>
     ${progressHTML('pw')}
     ${submitBtn('btnGo', 'Dividir por tamanho')}
@@ -585,23 +946,20 @@ function toolSplitSize() {
   document.getElementById('btnGo').onclick = async () => {
     const files = dz.getFiles();
     if (!files.length) return;
-
     const customVal = document.getElementById('customMb').value.trim();
     const mb = customVal ? parseFloat(customVal) : selectedMb;
     if (!mb || mb <= 0) { toast('Informe um tamanho válido', 'error'); return; }
     if (mb > 300)       { toast('Máximo permitido: 300 MB', 'error'); return; }
-
     const fd = new FormData();
     fd.append('file', files[0]);
     fd.append('max_mb', mb.toString());
-
     const btn = document.getElementById('btnGo');
     const pw = document.getElementById('pw');
     setLoading(btn, true);
     setProgress(pw, 5, 'Analisando tamanho das páginas...');
-
     try {
       await xhrUpload('/api/split-by-size', fd, pw, `dividido_max${Math.round(mb)}mb.zip`);
+      historyAdd(files[0].name, 'Dividir por tamanho', files[0].size);
       toast(`PDF dividido em partes de até ${mb} MB!`, 'success');
       closeModal();
     } catch(e) {
@@ -612,11 +970,854 @@ function toolSplitSize() {
   };
 }
 
+function toolRotate() {
+  openModal(`
+    ${modalHeader('Girar páginas', 'Rotacione páginas específicas ou o documento inteiro',
+      'bg-indigo', `<svg viewBox="0 0 24 24" fill="white"><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8A5.87 5.87 0 016 12c0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2A5.87 5.87 0 0118 12c0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>`)}
+    ${dropZoneHTML('dz', 'fl', false, 'Máx. 300 MB')}
+    <div class="form-group">
+      <label>Ângulo de rotação</label>
+      <div class="compress-levels">
+        <button class="level-btn" data-angle="90">↻ 90°<small>Horário</small></button>
+        <button class="level-btn active" data-angle="180">↕ 180°<small>Invertido</small></button>
+        <button class="level-btn" data-angle="270">↺ 270°<small>Anti-horário</small></button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Páginas a girar</label>
+      <input type="text" id="rotatePages" placeholder="Deixe vazio para girar todas" value="">
+      <div class="hint">Ex: 1, 3, 5-8 — ou deixe vazio para todas as páginas</div>
+    </div>
+    ${progressHTML('pw')}
+    ${submitBtn('btnGo', 'Girar páginas')}
+  `);
+
+  let angle = 180;
+  document.querySelectorAll('[data-angle]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-angle]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      angle = +btn.dataset.angle;
+    };
+  });
+
+  simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/rotate', 'rotacionado.pdf', fd => {
+    const p = document.getElementById('rotatePages').value.trim() || 'all';
+    fd.append('pages', p);
+    fd.append('angle', angle.toString());
+  }, 'Páginas giradas com sucesso!', 'Girar páginas');
+}
+
+function toolToImages() {
+  openModal(`
+    ${modalHeader('PDF → Imagens', 'Converta cada página em imagem de alta qualidade',
+      'bg-pink', `<svg viewBox="0 0 24 24" fill="white"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>`)}
+    ${dropZoneHTML('dz', 'fl', false, 'Máx. 300 MB')}
+    <div class="form-group">
+      <label>Formato de imagem</label>
+      <div class="compress-levels">
+        <button class="level-btn active" data-fmt="jpg">JPG<small>Menor tamanho</small></button>
+        <button class="level-btn" data-fmt="png">PNG<small>Sem perdas</small></button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Resolução (DPI)</label>
+      <div class="compress-levels">
+        <button class="level-btn" data-dpi="72">72 DPI<small>Tela</small></button>
+        <button class="level-btn active" data-dpi="150">150 DPI<small>Padrão</small></button>
+        <button class="level-btn" data-dpi="300">300 DPI<small>Alta qualidade</small></button>
+      </div>
+    </div>
+    ${progressHTML('pw')}
+    ${submitBtn('btnGo', 'Converter para imagens')}
+  `);
+
+  let fmt2 = 'jpg', dpi = 150;
+
+  document.querySelectorAll('[data-fmt]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-fmt]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      fmt2 = btn.dataset.fmt;
+    };
+  });
+  document.querySelectorAll('[data-dpi]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-dpi]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      dpi = +btn.dataset.dpi;
+    };
+  });
+
+  simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/to-images', 'imagens.zip', fd => {
+    fd.append('fmt', fmt2);
+    fd.append('dpi', dpi.toString());
+  }, 'Imagens geradas! ZIP baixado.', 'PDF → Imagens');
+}
+
+function toolToWord() {
+  openModal(`
+    ${modalHeader('PDF → Word', 'Converta para documento Word editável',
+      'bg-sky', `<svg viewBox="0 0 24 24" fill="white"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zM8 16h8v1H8v-1zm0-3h8v1H8v-1zm0-3h5v1H8v-1z"/></svg>`)}
+    ${dropZoneHTML('dz', 'fl', false, 'Máx. 300 MB')}
+    <div style="background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:16px;font-size:.78rem;color:var(--muted);line-height:1.5">
+      <strong style="color:var(--text2)">Nota:</strong> A conversão preserva o layout mas pode variar conforme a complexidade do PDF. PDFs baseados em texto têm melhor resultado que PDFs escaneados.
+    </div>
+    ${progressHTML('pw')}
+    ${submitBtn('btnGo', 'Converter para Word')}
+  `);
+  simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/to-word', 'convertido.docx',
+    () => {}, 'Documento Word gerado com sucesso!', 'PDF → Word');
+}
+
+function toolProtect() {
+  openModal(`
+    ${modalHeader('Adicionar senha', 'Proteja seu PDF com senha de acesso',
+      'bg-emerald', `<svg viewBox="0 0 24 24" fill="white"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>`)}
+    ${dropZoneHTML('dz', 'fl', false, 'Máx. 300 MB')}
+    <div class="form-group">
+      <label>Senha de abertura</label>
+      <input type="password" id="passInput" placeholder="Senha para abrir o PDF" autocomplete="new-password">
+    </div>
+    <div class="form-group">
+      <label>Senha do proprietário <span style="color:var(--muted);font-weight:400">(opcional)</span></label>
+      <input type="password" id="ownerInput" placeholder="Deixe vazio para usar a mesma senha" autocomplete="new-password">
+      <div class="hint">A senha do proprietário controla permissões de edição e impressão</div>
+    </div>
+    ${progressHTML('pw')}
+    ${submitBtn('btnGo', 'Proteger PDF')}
+  `);
+  simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/protect', 'protegido.pdf', fd => {
+    const pass = document.getElementById('passInput').value;
+    if (!pass) { toast('Informe uma senha', 'error'); return false; }
+    fd.append('password', pass);
+    fd.append('owner_password', document.getElementById('ownerInput').value);
+  }, 'PDF protegido com senha!', 'Adicionar senha');
+}
+
+function toolUnlock() {
+  openModal(`
+    ${modalHeader('Remover senha', 'Desbloqueie um PDF protegido por senha',
+      'bg-orange', `<svg viewBox="0 0 24 24" fill="white"><path d="M12 1C8.676 1 6 3.676 6 7v1H4v15h16V8h-2V7c0-3.324-2.676-6-6-6zm0 2c2.276 0 4 1.724 4 4v1H8V7c0-2.276 1.724-4 4-4zm0 9c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2z"/></svg>`)}
+    ${dropZoneHTML('dz', 'fl', false, 'PDF protegido por senha')}
+    <div class="form-group">
+      <label>Senha atual</label>
+      <input type="password" id="passInput" placeholder="Informe a senha do PDF" autocomplete="current-password">
+    </div>
+    ${progressHTML('pw')}
+    ${submitBtn('btnGo', 'Remover senha')}
+  `);
+  simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/unlock', 'desbloqueado.pdf', fd => {
+    const pass = document.getElementById('passInput').value;
+    if (!pass) { toast('Informe a senha do PDF', 'error'); return false; }
+    fd.append('password', pass);
+  }, 'Senha removida com sucesso!', 'Remover senha');
+}
+
+function toolWatermark() {
+  openModal(`
+    ${modalHeader('Marca d\'água', 'Adicione texto de marca d\'água em todas as páginas',
+      'bg-violet', `<svg viewBox="0 0 24 24" fill="white"><path d="M20 6h-2.18c.07-.44.18-.88.18-1.38C18 2.06 15.94 0 13.38 0c-1.3 0-2.48.56-3.38 1.44C9.1.56 7.92 0 6.62 0 4.06 0 2 2.06 2 4.62c0 .5.11.94.18 1.38H0v2h4.73L1 22h22l-3.73-14H20V6zm-6.62-4c1.28 0 2.38 1.13 2.38 2.62S14.66 7 13.38 7H11V4.62C11 3.13 12.1 2 13.38 2zM6.62 2C7.9 2 9 3.13 9 4.62V7H6.62C5.34 7 4.24 5.87 4.24 4.38S5.34 2 6.62 2z"/></svg>`)}
+    ${dropZoneHTML('dz', 'fl', false, 'Máx. 300 MB')}
+    <div class="form-group">
+      <label>Texto da marca d'água</label>
+      <input type="text" id="wmText" placeholder="Ex: CONFIDENCIAL, RASCUNHO, CÓPIA">
+    </div>
+    <div class="form-group">
+      <label>Cor</label>
+      <div class="compress-levels">
+        <button class="level-btn active" data-color="gray">⬜ Cinza<small>Discreto</small></button>
+        <button class="level-btn" data-color="red">🟥 Vermelho<small>Urgente</small></button>
+        <button class="level-btn" data-color="blue">🟦 Azul<small>Formal</small></button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Opacidade: <span id="opacityVal">15%</span></label>
+      <input type="range" id="opacityRange" min="5" max="60" value="15" style="width:100%">
+    </div>
+    <div class="form-group">
+      <label>Ângulo</label>
+      <div class="compress-levels">
+        <button class="level-btn" data-ang="0">— Horizontal</button>
+        <button class="level-btn active" data-ang="45">↗ Diagonal</button>
+      </div>
+    </div>
+    ${progressHTML('pw')}
+    ${submitBtn('btnGo', 'Aplicar marca d\'água')}
+  `);
+
+  let wmColor = 'gray', wmAngle = 45;
+
+  document.getElementById('opacityRange').oninput = function() {
+    document.getElementById('opacityVal').textContent = this.value + '%';
+  };
+  document.querySelectorAll('[data-color]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-color]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      wmColor = btn.dataset.color;
+    };
+  });
+  document.querySelectorAll('[data-ang]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-ang]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      wmAngle = +btn.dataset.ang;
+    };
+  });
+
+  simpleAction('dz', 'fl', 'btnGo', 'pw', '/api/watermark', 'marca_dagua.pdf', fd => {
+    const text = document.getElementById('wmText').value.trim();
+    if (!text) { toast('Informe o texto da marca d\'água', 'error'); return false; }
+    const opacity = (+document.getElementById('opacityRange').value) / 100;
+    fd.append('text', text);
+    fd.append('opacity', opacity.toString());
+    fd.append('angle', wmAngle.toString());
+    fd.append('color', wmColor);
+  }, "Marca d'água aplicada com sucesso!", "Marca d'água");
+}
+
+// ── ASSINATURA DIGITAL ─────────────────────────────────────────────────────
+// Fluxo: 1) envia o PDF uma vez (/api/sign/prepare) → recebe doc_id
+//        2) pré-visualiza páginas (/api/sign/preview) e o usuário posiciona o retângulo
+//        3) escolhe o certificado .pfx + senha (/api/cert-info confere o titular)
+//        4) /api/sign aplica a assinatura PAdES e devolve o PDF assinado
+function toolSign() {
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const iconSign = `<svg viewBox="0 0 24 24" fill="white"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83zM14 21h7v-2h-7v2z"/></svg>`;
+
+  openModal(`
+    ${modalHeader('Assinar digitalmente', 'Assinatura com certificado digital (ICP-Brasil A1 ou outro .pfx/.p12) no padrão PAdES — reconhecida pelo Adobe Acrobat/Reader',
+      'bg-indigo', iconSign)}
+    <div class="sign-layout">
+      <div class="sign-col-preview">
+        <div id="signStep1">
+          ${dropZoneHTML('dz', 'fl', false, 'PDF a ser assinado')}
+        </div>
+        <div id="signPreviewWrap" class="sign-preview-wrap" hidden>
+          <div class="sign-pager">
+            <button class="sign-pg-btn" id="pgPrev" title="Página anterior">‹</button>
+            <span id="pgLabel">Página 1 de 1</span>
+            <button class="sign-pg-btn" id="pgNext" title="Próxima página">›</button>
+            <button class="sign-pg-btn sign-change" id="pgChange" title="Trocar PDF">Trocar PDF</button>
+          </div>
+          <div class="sign-stage" id="signStage">
+            <img id="signImg" alt="Pré-visualização da página" draggable="false">
+            <div class="sign-box" id="signBox">
+              <div class="sign-box-label">Assinatura</div>
+              <div class="sign-box-handle" id="signHandle"></div>
+            </div>
+            <div class="sign-loading" id="signLoading">Carregando página...</div>
+          </div>
+          <div class="hint">Arraste o retângulo para posicionar, puxe o canto para redimensionar, ou clique e arraste numa área vazia para desenhar um novo.</div>
+        </div>
+      </div>
+
+      <div class="sign-col-form">
+        <div class="form-group">
+          <label>Certificado digital</label>
+          <div class="cert-tabs">
+            <button class="cert-tab active" data-mode="win">🪟 Instalados no Windows</button>
+            <button class="cert-tab" data-mode="pfx">📄 Arquivo .pfx</button>
+          </div>
+        </div>
+
+        <div id="modeWin">
+          <div class="win-cert-list" id="winCertList"><div class="cert-card cert-loading">Procurando certificados instalados...</div></div>
+          <div class="hint">A chave privada não sai do Windows. Se for token/cartão A3, o Windows pedirá o PIN.</div>
+        </div>
+
+        <div id="modePfx" hidden>
+          <div class="form-group">
+            <div class="drop-zone drop-zone-sm" id="dzCert">
+              <div class="drop-zone-icon">${svgUpload}</div>
+              <p><span class="drop-link">Selecionar arquivo .pfx / .p12</span></p>
+              <input type="file" accept=".pfx,.p12,application/x-pkcs12">
+            </div>
+            <ul class="file-list" id="flCert"></ul>
+          </div>
+          <div class="form-group">
+            <label>Senha do certificado</label>
+            <input type="password" id="certPass" placeholder="Senha do arquivo .pfx" autocomplete="off">
+          </div>
+          <div id="certCard"></div>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-row"><input type="checkbox" id="signVisible" checked> Assinatura visível na página</label>
+        </div>
+        <div class="form-group">
+          <label>Motivo <span style="color:var(--muted);font-weight:400">(opcional)</span></label>
+          <input type="text" id="signReason" list="reasonList" placeholder="Ex: Aprovo este documento">
+          <datalist id="reasonList">
+            <option value="Aprovo este documento">
+            <option value="Sou o autor deste documento">
+            <option value="Revisei este documento">
+            <option value="Concordo com os termos">
+            <option value="Ciente">
+          </datalist>
+        </div>
+        <div class="form-group">
+          <label>Local <span style="color:var(--muted);font-weight:400">(opcional)</span></label>
+          <input type="text" id="signLocation" placeholder="Ex: São Paulo/SP">
+        </div>
+        <div class="form-group">
+          <label class="checkbox-row"><input type="checkbox" id="signTsa"> Carimbo do tempo (TSA) — requer internet</label>
+          <input type="text" id="signTsaUrl" value="http://timestamp.digicert.com" hidden style="margin-top:8px">
+          <div class="hint">O carimbo do tempo prova, por uma autoridade externa, a data/hora exata da assinatura.</div>
+        </div>
+
+        ${progressHTML('pw')}
+        ${submitBtn('btnGo', 'Assinar PDF')}
+      </div>
+    </div>
+  `);
+  document.getElementById('modal').classList.add('modal-wide');
+
+  // ── Estado ──
+  const st = {
+    docId: null, pages: [], page: 1, fileName: 'documento.pdf',
+    // retângulo em frações (0..1) da página visível, origem canto sup. esquerdo
+    box: { x: 0.55, y: 0.82, w: 0.38, h: 0.1 },
+    cert: null, certOk: false,
+  };
+  const $ = id => document.getElementById(id);
+
+  window.__onModalClose = () => {
+    if (st.docId) fetch(`${API}/api/sign/${st.docId}`, { method: 'DELETE' }).catch(() => {});
+  };
+
+  function updateBtn() {
+    const certReady = st.mode === 'win' ? !!st.winThumb : !!(st.cert && $('certPass').value);
+    $('btnGo').disabled = !(st.docId && certReady);
+  }
+
+  // ── 1) PDF → prepare ──
+  // Envio com XMLHttpRequest para mostrar progresso real (PDFs grandes demoram)
+  function uploadPrepare(file, pw) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API}/api/sign/prepare`);
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable) setProgress(pw, Math.max(3, Math.round(e.loaded / e.total * 90)), `Enviando PDF... ${fmt(e.loaded)} de ${fmt(e.total)}`);
+      };
+      xhr.upload.onload = () => setProgress(pw, 95, 'Abrindo PDF...');
+      xhr.onload = () => {
+        let j = {};
+        try { j = JSON.parse(xhr.responseText); } catch {}
+        if (xhr.status >= 200 && xhr.status < 300 && j.doc_id) resolve(j);
+        else if (xhr.status === 404 || xhr.status === 405) reject(new Error('O servidor em execução é uma versão antiga. Feche o PDF Flow pela bandeja e abra novamente.'));
+        else reject(new Error(j.detail || `Erro ao abrir PDF (HTTP ${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new Error('Falha na conexão com o servidor do PDF Flow'));
+      const fd = new FormData(); fd.append('file', file);
+      xhr.send(fd);
+    });
+  }
+
+  makeDropZone('dz', { list: 'fl', single: true, onChange: async fs => {
+    if (!fs.length) return;
+    const f = fs[0];
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') {
+      toast('Selecione um arquivo PDF', 'error'); return;
+    }
+    st.fileName = f.name;
+    const pw = $('pw');
+    setProgress(pw, 3, 'Enviando PDF...');
+    try {
+      const j = await uploadPrepare(f, pw);
+      if (st.docId) fetch(`${API}/api/sign/${st.docId}`, { method: 'DELETE' }).catch(() => {});
+      st.docId = j.doc_id; st.pages = j.pages; st.page = st.pages.length; // última página (padrão Adobe/contratos)
+      pw.classList.remove('visible');
+      $('signStep1').hidden = true;
+      $('signPreviewWrap').hidden = false;
+      loadPage();
+      updateBtn();
+    } catch (e) {
+      pw.classList.remove('visible');
+      toast(e.message, 'error');
+    }
+  }});
+
+  // ── 2) Pré-visualização e paginação ──
+  function loadPage() {
+    const [w, h] = st.pages[st.page - 1];
+    $('signStage').style.aspectRatio = `${w} / ${h}`;
+    $('pgLabel').textContent = `Página ${st.page} de ${st.pages.length}`;
+    $('pgPrev').disabled = st.page <= 1;
+    $('pgNext').disabled = st.page >= st.pages.length;
+    $('signLoading').style.display = 'flex';
+    $('signImg').onload = () => { $('signLoading').style.display = 'none'; };
+    $('signImg').onerror = () => { $('signLoading').textContent = 'Não foi possível exibir esta página'; };
+    $('signLoading').textContent = 'Carregando página...';
+    $('signImg').src = `${API}/api/sign/preview/${st.docId}/${st.page}`;
+    renderBox();
+  }
+  $('pgPrev').onclick = () => { if (st.page > 1) { st.page--; loadPage(); } };
+  $('pgNext').onclick = () => { if (st.page < st.pages.length) { st.page++; loadPage(); } };
+  $('pgChange').onclick = () => {
+    $('signStep1').hidden = false; $('signPreviewWrap').hidden = true;
+    $('dz').querySelector('input[type=file]').click();
+  };
+
+  function renderBox() {
+    const b = st.box, el = $('signBox');
+    el.style.left = (b.x * 100) + '%';  el.style.top = (b.y * 100) + '%';
+    el.style.width = (b.w * 100) + '%'; el.style.height = (b.h * 100) + '%';
+    el.style.display = $('signVisible').checked ? '' : 'none';
+  }
+  $('signVisible').onchange = renderBox;
+
+  // ── Arrastar / redimensionar / desenhar (Pointer Events = mouse + toque) ──
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  const stage = $('signStage');
+  let drag = null;
+  function rel(e) {
+    const r = stage.getBoundingClientRect();
+    return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
+  }
+  stage.addEventListener('pointerdown', e => {
+    if (!$('signVisible').checked) return;
+    e.preventDefault();
+    const p = rel(e);
+    if (e.target.id === 'signHandle') drag = { mode: 'resize', p0: p, b0: { ...st.box } };
+    else if (e.target.closest('#signBox')) drag = { mode: 'move', p0: p, b0: { ...st.box } };
+    else { drag = { mode: 'draw', p0: p }; st.box = { x: p.x, y: p.y, w: 0.02, h: 0.02 }; renderBox(); }
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = rel(e), b = st.box;
+    if (drag.mode === 'move') {
+      b.x = clamp(drag.b0.x + p.x - drag.p0.x, 0, 1 - b.w);
+      b.y = clamp(drag.b0.y + p.y - drag.p0.y, 0, 1 - b.h);
+    } else if (drag.mode === 'resize') {
+      b.w = clamp(drag.b0.w + p.x - drag.p0.x, 0.06, 1 - b.x);
+      b.h = clamp(drag.b0.h + p.y - drag.p0.y, 0.03, 1 - b.y);
+    } else {
+      b.x = Math.min(drag.p0.x, p.x); b.y = Math.min(drag.p0.y, p.y);
+      b.w = Math.abs(p.x - drag.p0.x); b.h = Math.abs(p.y - drag.p0.y);
+    }
+    renderBox();
+  });
+  const endDrag = () => {
+    if (drag && drag.mode === 'draw' && (st.box.w < 0.06 || st.box.h < 0.03)) {
+      // clique simples: centraliza um retângulo padrão no ponto clicado
+      const w = 0.38, h = 0.1;
+      st.box = { x: clamp(drag.p0.x - w / 2, 0, 1 - w), y: clamp(drag.p0.y - h / 2, 0, 1 - h), w, h };
+      renderBox();
+    }
+    drag = null;
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // ── 3) Certificado ──
+  // Modo "win": certificados instalados no Windows (como o Adobe)
+  // Modo "pfx": arquivo .pfx/.p12 + senha
+  st.mode = 'win'; st.winThumb = null;
+
+  document.querySelectorAll('.cert-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.cert-tab').forEach(t => t.classList.toggle('active', t === tab));
+      st.mode = tab.dataset.mode;
+      $('modeWin').hidden = st.mode !== 'win';
+      $('modePfx').hidden = st.mode !== 'pfx';
+      updateBtn();
+    };
+  });
+
+  async function loadWinCerts() {
+    const box = $('winCertList');
+    try {
+      const r = await fetch(`${API}/api/win-certs`);
+      const j = await r.json();
+      if (!j.available || !j.certs.length) {
+        box.innerHTML = `<div class="cert-card">Nenhum certificado com chave privada foi encontrado no Windows.
+          Se usa token A3, conecte-o e clique em <a href="#" id="winReload">procurar novamente</a>, ou use a aba <strong>Arquivo .pfx</strong>.</div>`;
+        $('winReload') && ($('winReload').onclick = e => { e.preventDefault(); loadWinCerts(); });
+        return;
+      }
+      box.innerHTML = j.certs.map((c, i) => {
+        const bad = c.expired || c.not_yet_valid;
+        const status = c.expired ? '<span class="cert-bad">Expirado</span>'
+                     : c.not_yet_valid ? '<span class="cert-bad">Ainda não válido</span>'
+                     : '<span class="cert-good">Válido</span>';
+        return `
+        <label class="win-cert ${bad ? 'is-disabled' : ''}">
+          <input type="radio" name="winCert" value="${c.thumbprint}" ${bad ? 'disabled' : ''}>
+          <div class="win-cert-body">
+            <strong>${esc(c.subject)}</strong>
+            <span>${esc(c.issuer)}${c.icp_brasil ? ' · ICP-Brasil' : ''}</span>
+            <span>Válido até ${c.valid_to} · ${status}</span>
+          </div>
+        </label>`;
+      }).join('') + `<a href="#" class="win-reload" id="winReload">↻ Procurar novamente</a>`;
+      box.querySelectorAll('input[name=winCert]').forEach(rb => {
+        rb.onchange = () => { st.winThumb = rb.value; updateBtn(); };
+      });
+      // pré-seleciona o primeiro válido (lista já vem ordenada pelo servidor)
+      const first = box.querySelector('input[name=winCert]:not(:disabled)');
+      if (first) { first.checked = true; st.winThumb = first.value; }
+      $('winReload').onclick = e => { e.preventDefault(); loadWinCerts(); };
+      updateBtn();
+    } catch (e) {
+      box.innerHTML = `<div class="cert-card is-bad">Não foi possível listar os certificados: ${esc(e.message)}</div>`;
+    }
+  }
+  loadWinCerts();
+
+  makeDropZone('dzCert', { list: 'flCert', single: true, onChange: fs => {
+    st.cert = fs[0] || null; st.certOk = false; $('certCard').innerHTML = '';
+    updateBtn();
+    if (st.cert && $('certPass').value) checkCert();
+    else if (st.cert) $('certPass').focus();
+  }});
+  let certTimer;
+  $('certPass').oninput = () => {
+    updateBtn(); st.certOk = false;
+    clearTimeout(certTimer);
+    certTimer = setTimeout(() => { if (st.cert && $('certPass').value) checkCert(); }, 600);
+  };
+
+  async function checkCert() {
+    const card = $('certCard');
+    card.innerHTML = `<div class="cert-card cert-loading">Verificando certificado...</div>`;
+    try {
+      const fd = new FormData();
+      fd.append('certificate', st.cert);
+      fd.append('cert_password', $('certPass').value);
+      const r = await fetch(`${API}/api/cert-info`, { method: 'POST', body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || 'Certificado inválido');
+      st.certOk = !j.expired;
+      const status = j.expired ? `<span class="cert-bad">Expirado</span>`
+                   : j.not_yet_valid ? `<span class="cert-bad">Ainda não válido</span>`
+                   : `<span class="cert-good">Válido</span>`;
+      card.innerHTML = `
+        <div class="cert-card ${j.expired ? 'is-bad' : 'is-good'}">
+          <div class="cert-row"><span>Titular</span><strong>${esc(j.subject)}</strong></div>
+          <div class="cert-row"><span>Emissor</span><strong>${esc(j.issuer)}</strong></div>
+          <div class="cert-row"><span>Validade</span><strong>${j.valid_from} – ${j.valid_to} · ${status}</strong></div>
+        </div>`;
+    } catch (e) {
+      card.innerHTML = `<div class="cert-card is-bad">${esc(e.message)}</div>`;
+    }
+  }
+
+  $('signTsa').onchange = () => { $('signTsaUrl').hidden = !$('signTsa').checked; };
+
+  // ── 4) Assinar ──
+  $('btnGo').onclick = async () => {
+    if (!st.docId) return;
+    if (st.mode === 'win' && !st.winThumb) return;
+    if (st.mode === 'pfx' && !st.cert) return;
+    const btn = $('btnGo'), pw = $('pw');
+    const fd = new FormData();
+    fd.append('doc_id', st.docId);
+    if (st.mode === 'win') {
+      fd.append('win_thumbprint', st.winThumb);
+    } else {
+      fd.append('certificate', st.cert);
+      fd.append('cert_password', $('certPass').value);
+    }
+    fd.append('visible', $('signVisible').checked ? 'true' : 'false');
+    fd.append('page', st.page);
+    ['x', 'y', 'w', 'h'].forEach(k => fd.append(k, st.box[k].toFixed(5)));
+    fd.append('reason', $('signReason').value.trim());
+    fd.append('location', $('signLocation').value.trim());
+    fd.append('tsa_url', $('signTsa').checked ? $('signTsaUrl').value.trim() : '');
+
+    const outName = st.fileName.replace(/\.pdf$/i, '') + '_assinado.pdf';
+    setLoading(btn, true);
+    setProgress(pw, 5, st.mode === 'win' ? 'Assinando... (se usar token, digite o PIN na janela do Windows)' : 'Assinando...');
+    try {
+      await xhrUpload('/api/sign', fd, pw, outName);
+      historyAdd(st.fileName, 'Assinar digitalmente', 0);
+      st.docId = null; // servidor já apagou o temporário
+      toast('PDF assinado digitalmente com sucesso!', 'success');
+      closeModal();
+    } catch (e) {
+      toast(e.message, 'error');
+      setLoading(btn, false);
+      pw.classList.remove('visible');
+    }
+  };
+}
+
+// ── LEGAL / DOCS MODALS ────────────────────────────────────────────────────
+function docModalHeader(title, subtitle, iconClass, iconSvg) {
+  return modalHeader(title, subtitle, iconClass, iconSvg);
+}
+
+function showAutor() {
+  openModal(`
+    ${docModalHeader('Sobre o autor', 'Arquiteto e desenvolvedor do PDF Flow',
+      'bg-violet', `<svg viewBox="0 0 24 24" fill="white"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>`)}
+    <div class="doc-card">
+      <div class="doc-author-name">Arquiteto J.M.C.L</div>
+      <p class="doc-author-role">Arquiteto de Software · Desenvolvedor Full-Stack</p>
+    </div>
+    <div class="doc-section">
+      <h3>Sobre o projeto</h3>
+      <p>O <strong>PDF Flow</strong> nasceu da necessidade de uma alternativa <strong>profissional, segura e 100% local</strong> aos serviços online de edição de PDF. Em ambientes corporativos, jurídicos e governamentais, enviar documentos sensíveis para servidores de terceiros é inaceitável — tanto por questões de sigilo quanto pela conformidade com a LGPD.</p>
+      <p>Esta aplicação foi projetada com três princípios:</p>
+      <ul>
+        <li><strong>Privacidade absoluta</strong> — nenhum byte sai da sua máquina</li>
+        <li><strong>Performance industrial</strong> — arquivos de até 300 MB sem travar</li>
+        <li><strong>Profissionalismo na experiência</strong> — interface moderna e ferramentas completas</li>
+      </ul>
+    </div>
+    <div class="doc-section">
+      <h3>Filosofia técnica</h3>
+      <p>Stack baseada em FastAPI (Python) com bibliotecas maduras (PyMuPDF, pikepdf, Pillow, Tesseract) e frontend em HTML/CSS/JS puros — sem dependências de framework, garantindo longevidade do código e zero supply-chain risk.</p>
+    </div>
+    <div class="doc-section doc-contact">
+      <h3>Contato</h3>
+      <p>Sugestões, parcerias e licenciamento corporativo: entre em contato pelo canal acordado com o seu fornecedor da licença.</p>
+    </div>
+  `);
+}
+
+function showFAQ() {
+  openModal(`
+    ${docModalHeader('Perguntas frequentes', 'Tudo o que você precisa saber sobre o PDF Flow',
+      'bg-blue', `<svg viewBox="0 0 24 24" fill="white"><path d="M11.07 12.85c.77-1.39 2.25-2.21 3.11-3.44.91-1.29.4-3.7-2.18-3.7-1.69 0-2.52 1.28-2.87 2.34L6.54 6.96C7.25 4.83 9.18 3 11.99 3c2.35 0 3.96 1.07 4.78 2.41.7 1.15 1.11 3.3.03 4.9-1.2 1.77-2.35 2.31-2.97 3.45-.25.46-.35.76-.35 2.24h-2.89c-.01-.78-.13-2.05.48-3.15zM14 20c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2z"/></svg>`)}
+
+    <div class="doc-faq">
+
+      <details class="doc-q" open>
+        <summary>Os arquivos são enviados para a nuvem?</summary>
+        <div class="doc-q-body">
+          <p><strong>Não.</strong> O PDF Flow processa todos os arquivos localmente, no seu próprio computador. O servidor é executado em <code>localhost:8000</code> — um endereço acessível apenas pela sua máquina. Nenhum byte trafega pela internet.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>Funciona sem internet?</summary>
+        <div class="doc-q-body">
+          <p>Sim. Após instalado, o PDF Flow funciona <strong>completamente offline</strong>. Você pode até desligar o Wi-Fi durante o uso.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>Posso usar para documentos confidenciais (jurídicos, médicos, financeiros)?</summary>
+        <div class="doc-q-body">
+          <p>Sim, e é exatamente para esse cenário que o PDF Flow foi desenhado. Como o processamento é 100% local, seus documentos sigilosos <strong>nunca saem do seu controle</strong>. Recomendado para escritórios de advocacia, contabilidade, RH, saúde e órgãos públicos.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>Os arquivos ficam armazenados em algum lugar depois do processamento?</summary>
+        <div class="doc-q-body">
+          <p>Os arquivos enviados são salvos em uma pasta <strong>temporária do sistema</strong> apenas durante o processamento e <strong>removidos automaticamente</strong> ao final via background tasks. Os arquivos baixados ficam onde você escolher salvá-los.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>O programa coleta dados pessoais ou estatísticas de uso?</summary>
+        <div class="doc-q-body">
+          <p><strong>Não.</strong> Zero telemetria, zero analytics, zero cookies de terceiros. O histórico recente é armazenado apenas no seu navegador (localStorage) e pode ser limpo a qualquer momento.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>Posso usar comercialmente?</summary>
+        <div class="doc-q-body">
+          <p>Sim, mediante licença válida. Para uso corporativo em múltiplas estações ou redistribuição interna, consulte os termos comerciais com o fornecedor da licença.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>O OCR funciona em quais idiomas?</summary>
+        <div class="doc-q-body">
+          <p>Português, Inglês, Espanhol e a combinação Português+Inglês. O motor utilizado é o Tesseract (open-source, do Google), que precisa estar instalado separadamente — basta executar <code>choco install tesseract</code> ou baixar do site oficial.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>Como remover senha de um PDF se eu não souber a senha?</summary>
+        <div class="doc-q-body">
+          <p><strong>Não é possível, e isso é proposital.</strong> O PDF Flow só remove senhas quando você fornece a senha correta — caso contrário, seria uma ferramenta de quebra de criptografia, o que viola direitos autorais e pode configurar crime de invasão (Art. 154-A do Código Penal).</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>Por que a divisão por tamanho não fica exata no MB escolhido?</summary>
+        <div class="doc-q-body">
+          <p>Porque cada arquivo gerado tem uma estrutura PDF mínima (cabeçalhos, fontes, metadados). O algoritmo garante que <strong>nenhum arquivo ultrapasse</strong> o limite, mas pode ficar abaixo dependendo das páginas do grupo.</p>
+        </div>
+      </details>
+
+      <details class="doc-q">
+        <summary>Como obter suporte técnico?</summary>
+        <div class="doc-q-body">
+          <p>Entre em contato pelo canal acordado com seu fornecedor da licença. Inclua sempre: versão do PDF Flow, versão do Windows, descrição do problema e (se aplicável) um PDF de exemplo que reproduza o erro.</p>
+        </div>
+      </details>
+
+    </div>
+  `);
+}
+
+function showLGPD() {
+  openModal(`
+    ${docModalHeader('Política de privacidade & LGPD', 'Lei nº 13.709/2018 — Lei Geral de Proteção de Dados',
+      'bg-green', `<svg viewBox="0 0 24 24" fill="white"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>`)}
+
+    <div class="doc-highlight doc-highlight-green">
+      <strong>Resumo executivo:</strong> O PDF Flow é uma aplicação de processamento <strong>100% local</strong>. Não coletamos, transmitimos, armazenamos ou processamos dados pessoais em servidores externos. Em conformidade plena com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).
+    </div>
+
+    <div class="doc-section">
+      <h3>1. Natureza do tratamento</h3>
+      <p>O PDF Flow é um software <strong>desktop/local</strong>. Todo o processamento de arquivos PDF ocorre exclusivamente na máquina do usuário, através de um servidor local (<code>http://localhost:8000</code>) que não é acessível pela internet pública.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>2. Dados que NÃO são coletados</h3>
+      <ul>
+        <li>Conteúdo dos arquivos PDF processados</li>
+        <li>Nomes, e-mails, CPF, telefone ou qualquer identificador pessoal</li>
+        <li>Endereço IP, geolocalização, fingerprint do dispositivo</li>
+        <li>Estatísticas de uso, telemetria ou analytics</li>
+        <li>Cookies de rastreamento ou tecnologias similares</li>
+      </ul>
+    </div>
+
+    <div class="doc-section">
+      <h3>3. Dados temporários</h3>
+      <p>Durante o processamento, os arquivos são gravados em uma pasta temporária do sistema operacional (<code>%TEMP%/pdfflow/</code>). Esses arquivos são <strong>automaticamente removidos</strong> ao final de cada operação via tarefas de limpeza em background. Em caso de falha do programa, basta limpar a pasta temporária do Windows.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>4. Dados armazenados localmente</h3>
+      <p>O navegador armazena <strong>apenas localmente</strong> (no seu próprio computador, via <em>localStorage</em>):</p>
+      <ul>
+        <li><strong>Histórico de arquivos recentes</strong> — apenas o nome dos arquivos processados (sem o conteúdo)</li>
+        <li><strong>Preferência de tema</strong> — claro ou escuro</li>
+      </ul>
+      <p>Esses dados podem ser apagados a qualquer momento pelo botão <em>"Limpar"</em> no painel de histórico ou nas configurações do navegador.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>5. Direitos do titular (Art. 18 da LGPD)</h3>
+      <p>Como o PDF Flow não realiza tratamento de dados pessoais, os direitos previstos no Art. 18 da LGPD <strong>já estão garantidos por design</strong>:</p>
+      <ul>
+        <li><strong>Confirmação e acesso:</strong> não há dados em servidor para confirmar ou acessar</li>
+        <li><strong>Correção:</strong> os arquivos são editados pelo próprio usuário</li>
+        <li><strong>Anonimização ou eliminação:</strong> dados temporários já são eliminados após o processamento</li>
+        <li><strong>Portabilidade:</strong> não aplicável (não há dados retidos)</li>
+        <li><strong>Revogação de consentimento:</strong> não aplicável (não há consentimento solicitado)</li>
+      </ul>
+    </div>
+
+    <div class="doc-section">
+      <h3>6. Segurança da informação</h3>
+      <ul>
+        <li><strong>Criptografia AES-256</strong> nas funções de proteção por senha (via pikepdf)</li>
+        <li><strong>Servidor isolado</strong> em <code>localhost</code> — não exposto à rede</li>
+        <li><strong>Bibliotecas auditáveis</strong> de código aberto (PyMuPDF, pikepdf, Pillow)</li>
+      </ul>
+    </div>
+
+    <div class="doc-section">
+      <h3>7. Encarregado de dados (DPO)</h3>
+      <p>Como o software não realiza tratamento de dados pessoais, não há obrigatoriedade legal de DPO. Para questões sobre privacidade, contate o fornecedor da licença.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>8. Atualizações desta política</h3>
+      <p>Esta política pode ser atualizada conforme novas funcionalidades sejam adicionadas. A versão vigente estará sempre disponível no rodapé da aplicação.</p>
+      <p class="doc-footnote">Última atualização: maio de 2026 — versão 1.1.0</p>
+    </div>
+  `);
+}
+
+function showTermos() {
+  openModal(`
+    ${docModalHeader('Termos de uso', 'Condições para utilização do PDF Flow',
+      'bg-amber', `<svg viewBox="0 0 24 24" fill="white"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zM7 18v-2h7v2H7zm0-4v-2h10v2H7zm6-7V3.5L18.5 9H13z"/></svg>`)}
+
+    <div class="doc-highlight doc-highlight-amber">
+      Ao utilizar o PDF Flow você declara ter lido, compreendido e concordado com estes termos. Caso discorde de qualquer cláusula, não utilize o software.
+    </div>
+
+    <div class="doc-section">
+      <h3>1. Licença de uso</h3>
+      <p>O PDF Flow é fornecido sob licença <strong>proprietária</strong>. A aquisição da licença concede ao usuário o direito de uso pessoal ou corporativo, <strong>não-transferível</strong> e <strong>não-exclusivo</strong>, conforme os termos comerciais acordados.</p>
+      <p>É <strong>vedado</strong>: revender, distribuir, modificar, descompilar ou fazer engenharia reversa do software sem autorização expressa por escrito do autor.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>2. Uso responsável</h3>
+      <p>O usuário é o único responsável pelos arquivos processados e pelas operações realizadas. É <strong>vedado</strong> utilizar o software para:</p>
+      <ul>
+        <li>Quebrar criptografia de PDFs sem a senha legítima</li>
+        <li>Processar conteúdo ilícito (Art. 241 do ECA, Lei nº 12.737/2012)</li>
+        <li>Violar direitos autorais de terceiros (Lei nº 9.610/98)</li>
+        <li>Falsificar documentos (Art. 297-299 do Código Penal)</li>
+      </ul>
+    </div>
+
+    <div class="doc-section">
+      <h3>3. Garantias e responsabilidades</h3>
+      <p>O software é fornecido <strong>"NO ESTADO EM QUE SE ENCONTRA"</strong> (<em>"as is"</em>), sem garantias expressas ou implícitas de adequação a fins específicos, ininterruptibilidade ou ausência total de erros.</p>
+      <p>O autor <strong>não se responsabiliza</strong> por:</p>
+      <ul>
+        <li>Perda, corrupção ou danos a arquivos durante o processamento</li>
+        <li>Lucros cessantes, dados perdidos ou prejuízos indiretos</li>
+        <li>Incompatibilidades com versões de Windows/Python não suportadas</li>
+        <li>Falhas decorrentes de uso indevido ou hardware inadequado</li>
+      </ul>
+      <p><strong>Recomendação imprescindível:</strong> mantenha sempre <strong>backup dos arquivos originais</strong> antes de qualquer operação.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>4. Propriedade intelectual</h3>
+      <p>Todos os direitos sobre o código-fonte, identidade visual, marca <em>"PDF Flow"</em> e materiais associados pertencem ao <strong>Arquiteto J.M.C.L</strong>. Bibliotecas de terceiros utilizadas mantêm suas respectivas licenças (PyMuPDF/AGPL, pikepdf/MPL, Pillow/HPND, FastAPI/MIT, Tesseract/Apache 2.0).</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>5. Limitação de uso comercial</h3>
+      <p>O uso em ambiente corporativo, em servidores compartilhados ou para prestação de serviços a terceiros requer <strong>licença comercial específica</strong>. Consulte o fornecedor para condições.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>6. Foro e legislação aplicável</h3>
+      <p>Estes termos são regidos pelas leis da <strong>República Federativa do Brasil</strong>. Eventuais litígios serão dirimidos no foro da comarca do estabelecimento do autor, com renúncia a qualquer outro, por mais privilegiado que seja.</p>
+    </div>
+
+    <div class="doc-section">
+      <h3>7. Vigência e rescisão</h3>
+      <p>Estes termos vigoram pelo prazo da licença adquirida. O descumprimento de qualquer cláusula resulta em rescisão automática, com obrigação de remoção do software de todas as estações onde estiver instalado.</p>
+      <p class="doc-footnote">Versão dos termos: 1.1.0 — vigente desde maio de 2026</p>
+    </div>
+  `);
+}
+
+const DOCS = { autor: showAutor, faq: showFAQ, lgpd: showLGPD, termos: showTermos };
+
+document.querySelectorAll('[data-doc]').forEach(el => {
+  el.addEventListener('click', e => {
+    e.preventDefault();
+    const fn = DOCS[el.dataset.doc];
+    if (fn) fn();
+  });
+});
+
+// Footer year
+const yearEl = document.getElementById('footerYear');
+if (yearEl) yearEl.textContent = new Date().getFullYear();
+
 // ── ROUTER ─────────────────────────────────────────────────────────────────
 const TOOLS = {
   merge: toolMerge, split: toolSplit, splitsize: toolSplitSize,
   remove: toolRemove, extract: toolExtract, organize: toolOrganize,
   compress: toolCompress, repair: toolRepair, ocr: toolOcr,
+  rotate: toolRotate, toimages: toolToImages, toword: toolToWord,
+  protect: toolProtect, unlock: toolUnlock, watermark: toolWatermark,
+  sign: toolSign,
 };
 
 document.querySelectorAll('.tool-card').forEach(card => {
@@ -627,7 +1828,7 @@ document.getElementById('modalClose').onclick = closeModal;
 document.getElementById('modalOverlay').onclick = e => {
   if (e.target === document.getElementById('modalOverlay')) closeModal();
 };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeHistory(); } });
 
 // ── SERVER STATUS ──────────────────────────────────────────────────────────
 (async () => {
@@ -636,7 +1837,6 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal()
     setTimeout(() => ctrl.abort(), 3000);
     const r = await fetch(API + '/health', { signal: ctrl.signal });
     if (!r.ok) throw new Error();
-    // Server online — dot already green
   } catch {
     const dot = document.querySelector('.badge-dot');
     if (dot) { dot.style.background = '#ef4444'; dot.style.boxShadow = '0 0 6px #ef4444'; }

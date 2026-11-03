@@ -9,8 +9,14 @@ pymupdf==1.24.14
 pikepdf==9.4.2
 pillow==11.0.0
 
+# Assinatura digital (PAdES / certificado .pfx/.p12)
+pyhanko[image-support]==0.38.0
+
 # OCR (opcional — requer Tesseract instalado separadamente)
 pytesseract==0.3.13
+
+# Conversão PDF → Word
+pdf2docx==0.5.8
 
 # App Windows (tray icon)
 pystray==0.19.5

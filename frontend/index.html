@@ -1,10 +1,10 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
+﻿<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PDF Flow — Editor de PDF Profissional</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=1.2.1">
 </head>
 <body>
 
@@ -25,13 +25,36 @@
     <nav class="nav">
       <a href="#organizar" class="nav-link">Organizar</a>
       <a href="#otimizar" class="nav-link">Otimizar</a>
+      <a href="#converter" class="nav-link">Converter</a>
+      <a href="#seguranca" class="nav-link">Segurança</a>
     </nav>
+    <button class="theme-toggle" id="themeToggle" title="Alternar tema">
+      <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+    <button class="history-btn" id="historyBtn" title="Histórico">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+    </button>
     <div class="header-badge">
       <span class="badge-dot"></span>
       Servidor local
     </div>
   </div>
 </header>
+
+<!-- HISTORY PANEL -->
+<div class="history-overlay" id="historyOverlay">
+  <div class="history-panel" id="historyPanel">
+    <div class="history-header">
+      <h3>Histórico recente</h3>
+      <button id="historyClear" class="history-clear-btn">Limpar</button>
+      <button id="historyClose" class="history-close-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="history-list" id="historyList"></div>
+  </div>
+</div>
 
 <!-- HERO -->
 <section class="hero">
@@ -48,7 +71,7 @@
     </h1>
     <p class="hero-sub">Arquivos de até <strong>300 MB</strong>. Rápido, seguro e profissional.</p>
     <div class="hero-stats">
-      <div class="stat"><span class="stat-num">9</span><span class="stat-label">ferramentas</span></div>
+      <div class="stat"><span class="stat-num">16</span><span class="stat-label">ferramentas</span></div>
       <div class="stat-div"></div>
       <div class="stat"><span class="stat-num">300</span><span class="stat-label">MB por arquivo</span></div>
       <div class="stat-div"></div>
@@ -63,6 +86,7 @@
 <!-- TOOLS -->
 <main class="container">
 
+  <!-- ORGANIZAR -->
   <section id="organizar" class="tools-section">
     <div class="section-header">
       <div class="section-label">
@@ -86,9 +110,7 @@
             <p>Combine múltiplos arquivos PDF em um único documento</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
       <div class="tool-card" data-tool="split" data-color="orange">
@@ -104,9 +126,7 @@
             <p>Separe um PDF em partes ou intervalos de páginas</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
       <div class="tool-card" data-tool="splitsize" data-color="cyan">
@@ -122,9 +142,7 @@
             <p>Separe o PDF em partes limitadas a 20, 25 ou 30 MB</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
       <div class="tool-card" data-tool="remove" data-color="rose">
@@ -140,9 +158,7 @@
             <p>Delete páginas indesejadas do seu documento</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
       <div class="tool-card" data-tool="extract" data-color="blue">
@@ -158,9 +174,7 @@
             <p>Salve páginas selecionadas como um novo PDF</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
       <div class="tool-card" data-tool="organize" data-color="violet">
@@ -176,14 +190,29 @@
             <p>Reordene páginas arrastando e soltando</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      </div>
+
+      <div class="tool-card" data-tool="rotate" data-color="indigo">
+        <div class="card-glow glow-indigo"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-indigo">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8A5.87 5.87 0 016 12c0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2A5.87 5.87 0 0118 12c0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Girar páginas</h3>
+            <p>Rotacione páginas específicas ou todo o documento</p>
+          </div>
         </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
     </div>
   </section>
 
+  <!-- OTIMIZAR -->
   <section id="otimizar" class="tools-section">
     <div class="section-header">
       <div class="section-label">
@@ -207,9 +236,7 @@
             <p>Reduza o tamanho do arquivo mantendo a qualidade</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
       <div class="tool-card" data-tool="repair" data-color="teal">
@@ -225,9 +252,7 @@
             <p>Corrija PDFs corrompidos ou com erros estruturais</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
       <div class="tool-card" data-tool="ocr" data-color="amber">
@@ -243,9 +268,131 @@
             <p>Torne documentos escaneados pesquisáveis e editáveis</p>
           </div>
         </div>
-        <div class="card-arrow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- CONVERTER -->
+  <section id="converter" class="tools-section">
+    <div class="section-header">
+      <div class="section-label">
+        <div class="section-dot dot-blue"></div>
+        Converter PDF
+      </div>
+      <p class="section-desc">Exporte seu PDF para outros formatos</p>
+    </div>
+    <div class="tools-grid">
+
+      <div class="tool-card" data-tool="toimages" data-color="pink">
+        <div class="card-glow glow-pink"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-pink">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>PDF → Imagens</h3>
+            <p>Converta cada página em JPG ou PNG de alta qualidade</p>
+          </div>
         </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      </div>
+
+      <div class="tool-card" data-tool="toword" data-color="sky">
+        <div class="card-glow glow-sky"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-sky">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zM8 16h8v1H8v-1zm0-3h8v1H8v-1zm0-3h5v1H8v-1z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>PDF → Word</h3>
+            <p>Converta para documento Word editável (.docx)</p>
+          </div>
+        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- SEGURANÇA -->
+  <section id="seguranca" class="tools-section">
+    <div class="section-header">
+      <div class="section-label">
+        <div class="section-dot dot-amber"></div>
+        Segurança PDF
+      </div>
+      <p class="section-desc">Proteja e personalize seus documentos</p>
+    </div>
+    <div class="tools-grid">
+
+      <div class="tool-card" data-tool="protect" data-color="emerald">
+        <div class="card-glow glow-emerald"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-emerald">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Adicionar senha</h3>
+            <p>Proteja seu PDF com senha de acesso</p>
+          </div>
+        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      </div>
+
+      <div class="tool-card" data-tool="unlock" data-color="orange">
+        <div class="card-glow glow-orange"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-orange">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M12 1C8.676 1 6 3.676 6 7v1H4v15h16V8h-2V7c0-3.324-2.676-6-6-6zm0 2c2.276 0 4 1.724 4 4v1H8V7c0-2.276 1.724-4 4-4zm0 9c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Remover senha</h3>
+            <p>Desbloqueie um PDF protegido por senha</p>
+          </div>
+        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      </div>
+
+      <div class="tool-card" data-tool="watermark" data-color="violet">
+        <div class="card-glow glow-violet"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-violet">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M20 6h-2.18c.07-.44.18-.88.18-1.38C18 2.06 15.94 0 13.38 0c-1.3 0-2.48.56-3.38 1.44C9.1.56 7.92 0 6.62 0 4.06 0 2 2.06 2 4.62c0 .5.11.94.18 1.38H0v2h4.73L1 22h22l-3.73-14H20V6zm-6.62-4c1.28 0 2.38 1.13 2.38 2.62 0 .83-.48 1.67-1.42 2.38H13V4.62C13 3.13 12.1 2 10.62 2c1.28 0 2.38 1.13 2.38 2.62 0 .83-.48 1.67-1.42 2.38H11V4.62C11 3.13 12.1 2 13.38 2zM9 6.38c-.94-.71-1.42-1.55-1.42-2.38C7.58 2.5 8.36 2 9 2v4.38z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Marca d'água</h3>
+            <p>Adicione texto em todas as páginas do documento</p>
+          </div>
+        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      </div>
+
+      <div class="tool-card" data-tool="sign" data-color="indigo">
+        <div class="card-glow glow-indigo"></div>
+        <div class="card-body">
+          <div class="tool-icon-wrap">
+            <div class="tool-icon bg-indigo">
+              <svg viewBox="0 0 24 24" fill="white"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83zM14 21h7v-2h-7v2z"/></svg>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Assinar digitalmente</h3>
+            <p>Assine com certificado digital A1 (.pfx/.p12) — padrão PAdES, validado pelo Adobe</p>
+          </div>
+        </div>
+        <div class="card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
       </div>
 
     </div>
@@ -267,22 +414,92 @@
 <div class="toast-container" id="toastContainer"></div>
 
 <footer class="footer">
-  <div class="footer-inner">
-    <div class="footer-logo">
-      <div class="logo-mark logo-mark-sm">
-        <svg width="14" height="14" viewBox="0 0 20 20" fill="none">
-          <rect x="2" y="2" width="7" height="9" rx="1.5" fill="white" opacity=".9"/>
-          <rect x="11" y="2" width="7" height="5" rx="1.5" fill="white" opacity=".6"/>
-          <rect x="11" y="9" width="7" height="9" rx="1.5" fill="white" opacity=".75"/>
-          <rect x="2" y="13" width="7" height="5" rx="1.5" fill="white" opacity=".5"/>
-        </svg>
+  <div class="footer-grid">
+
+    <!-- Brand & Autor -->
+    <div class="footer-col footer-col-brand">
+      <div class="footer-logo">
+        <div class="logo-mark logo-mark-sm">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none">
+            <rect x="2" y="2" width="7" height="9" rx="1.5" fill="white" opacity=".9"/>
+            <rect x="11" y="2" width="7" height="5" rx="1.5" fill="white" opacity=".6"/>
+            <rect x="11" y="9" width="7" height="9" rx="1.5" fill="white" opacity=".75"/>
+            <rect x="2" y="13" width="7" height="5" rx="1.5" fill="white" opacity=".5"/>
+          </svg>
+        </div>
+        PDF<strong>Flow</strong>
       </div>
-      PDF<strong>Flow</strong>
+      <p class="footer-tagline">
+        Editor de PDF profissional para uso local.<br>
+        Processamento 100% offline — seus arquivos nunca saem do seu computador.
+      </p>
+      <div class="footer-author">
+        <div class="footer-author-label">Desenvolvido por</div>
+        <a href="#" class="footer-author-link" data-doc="autor">
+          <strong>Arquiteto J.M.C.L</strong>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </a>
+      </div>
     </div>
-    <p>Seus arquivos são processados localmente e nunca enviados para servidores externos.</p>
+
+    <!-- Recursos -->
+    <div class="footer-col">
+      <h4 class="footer-heading">Ferramentas</h4>
+      <ul class="footer-links">
+        <li><a href="#organizar">Organizar PDF</a></li>
+        <li><a href="#otimizar">Otimizar e Comprimir</a></li>
+        <li><a href="#converter">Converter</a></li>
+        <li><a href="#seguranca">Segurança</a></li>
+      </ul>
+    </div>
+
+    <!-- Documentos -->
+    <div class="footer-col">
+      <h4 class="footer-heading">Documentos</h4>
+      <ul class="footer-links">
+        <li><a href="#" data-doc="faq">Perguntas frequentes</a></li>
+        <li><a href="#" data-doc="termos">Termos de uso</a></li>
+        <li><a href="#" data-doc="lgpd">Política de privacidade</a></li>
+        <li><a href="#" data-doc="lgpd">Conformidade LGPD</a></li>
+      </ul>
+    </div>
+
+    <!-- Conformidade -->
+    <div class="footer-col">
+      <h4 class="footer-heading">Conformidade</h4>
+      <div class="footer-badges">
+        <div class="footer-badge-pill">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
+          LGPD compliant
+        </div>
+        <div class="footer-badge-pill">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          100% offline
+        </div>
+        <div class="footer-badge-pill">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+          Zero telemetria
+        </div>
+        <div class="footer-badge-pill">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          Criptografia AES-256
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer-bottom">
+    <div class="footer-bottom-inner">
+      <span>&copy; <span id="footerYear"></span> PDF Flow — Todos os direitos reservados</span>
+      <span class="footer-sep">·</span>
+      <span class="footer-version">v1.2.1</span>
+      <span class="footer-sep">·</span>
+      <span class="footer-disclaimer">Em conformidade com a Lei nº 13.709/2018 (LGPD)</span>
+    </div>
   </div>
 </footer>
 
-<script src="app.js"></script>
+<script src="app.js?v=1.2.1"></script>
 </body>
 </html>

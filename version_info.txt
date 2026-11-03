@@ -1,8 +1,8 @@
 # UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 0, 0),
-    prodvers=(1, 0, 0, 0),
+    filevers=(1, 1, 0, 0),
+    prodvers=(1, 1, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -15,14 +15,14 @@ VSVersionInfo(
       StringTable(
         u'040904B0',
         [
-          StringStruct(u'CompanyName',      u'PDF Flow'),
+          StringStruct(u'CompanyName',      u'Arquiteto J.M.C.L'),
           StringStruct(u'FileDescription',  u'PDF Flow — Editor de PDF Profissional'),
-          StringStruct(u'FileVersion',      u'1.0.0'),
+          StringStruct(u'FileVersion',      u'1.1.0'),
           StringStruct(u'InternalName',     u'PDFFlow'),
-          StringStruct(u'LegalCopyright',   u'Copyright 2026 PDF Flow'),
+          StringStruct(u'LegalCopyright',   u'Copyright 2026 Arquiteto J.M.C.L'),
           StringStruct(u'OriginalFilename', u'PDFFlow.exe'),
           StringStruct(u'ProductName',      u'PDF Flow'),
-          StringStruct(u'ProductVersion',   u'1.0.0'),
+          StringStruct(u'ProductVersion',   u'1.1.0'),
         ]
       )
     ]),
