@@ -1245,6 +1245,48 @@ def _rotated_stamp_style_cls():
     return RotatedTextStampStyle
 
 
+def _pdf_has_signatures(src: Path) -> bool:
+    """Retorna True se o PDF já possui algum campo de assinatura digital assinado."""
+    doc = fitz.open(str(src))
+    try:
+        for page in doc:
+            for widget in page.widgets():
+                if widget.field_type == fitz.PDF_WIDGET_TYPE_SIGNATURE and getattr(widget, "is_signed", False):
+                    return True
+        return False
+    finally:
+        doc.close()
+
+
+def _prepare_clean_pdf_for_signing(src: Path) -> Path:
+    """
+    Normaliza PDFs cujo cabeçalho (ex.: bytes extras antes de %PDF-) ou
+    tabela xref não são aceitos diretamente pelo pyHanko.
+    - Se já houver assinatura anterior, apenas remove o prefixo antes de %PDF-
+      para não invalidar as assinaturas existentes.
+    - Caso contrário, regrava via pikepdf (com fallback para PyMuPDF).
+    """
+    norm_path = UPLOAD_DIR / f"{uuid.uuid4()}_norm.pdf"
+    if _pdf_has_signatures(src):
+        raw = src.read_bytes()
+        idx = raw.find(b"%PDF-", 0, 1024)
+        if idx > 0:
+            norm_path.write_bytes(raw[idx:])
+            return norm_path
+        raise ValueError("Este PDF já está assinado e possui estrutura incompatível com nova assinatura incremental.")
+
+    try:
+        with pikepdf.open(str(src), allow_overwriting_input=False) as pdf:
+            pdf.save(str(norm_path))
+    except Exception:
+        doc = fitz.open(str(src))
+        try:
+            doc.save(str(norm_path), garbage=4, deflate=True, clean=True)
+        finally:
+            doc.close()
+    return norm_path
+
+
 def _sign_pdf_sync(
     src: Path, out_path: Path, signer_factory,
     visible: bool, page_idx: int, box_fracs: Tuple[float, float, float, float],
@@ -1267,57 +1309,72 @@ def _sign_pdf_sync(
     # Nome de campo único → permite várias assinaturas no mesmo PDF
     field_name = f"Assinatura_{uuid.uuid4().hex[:8]}"
 
-    new_field_spec = None
-    page_rotation = 0
-    if visible:
-        doc = fitz.open(str(src))
-        page_idx = max(0, min(page_idx, doc.page_count - 1))
-        page_rotation = doc[page_idx].rotation
-        box = _box_from_fractions(doc[page_idx], *box_fracs)
-        doc.close()
-        new_field_spec = fields.SigFieldSpec(
-            sig_field_name=field_name, on_page=page_idx, box=box,
+    norm_path: Optional[Path] = None
+    sign_src = src
+    try:
+        try:
+            with open(sign_src, "rb") as probe:
+                w_probe = IncrementalPdfFileWriter(probe, strict=False)
+                if getattr(w_probe.prev.xrefs, "hybrid_xrefs_present", False):
+                    raise ValueError("hybrid xref")
+        except Exception:
+            norm_path = _prepare_clean_pdf_for_signing(src)
+            sign_src = norm_path
+
+        new_field_spec = None
+        page_rotation = 0
+        if visible:
+            doc = fitz.open(str(sign_src))
+            page_idx = max(0, min(page_idx, doc.page_count - 1))
+            page_rotation = doc[page_idx].rotation
+            box = _box_from_fractions(doc[page_idx], *box_fracs)
+            doc.close()
+            new_field_spec = fields.SigFieldSpec(
+                sig_field_name=field_name, on_page=page_idx, box=box,
+            )
+
+        meta = signers.PdfSignatureMetadata(
+            field_name=field_name,
+            reason=reason or None,
+            location=location or None,
+            contact_info=contact or None,
+            subfilter=fields.SigSeedSubFilter.PADES,
+            md_algorithm="sha256",
         )
 
-    meta = signers.PdfSignatureMetadata(
-        field_name=field_name,
-        reason=reason or None,
-        location=location or None,
-        contact_info=contact or None,
-        subfilter=fields.SigSeedSubFilter.PADES,
-        md_algorithm="sha256",
-    )
+        # Texto do carimbo visual (estilo Adobe)
+        lines = ["Assinado digitalmente por:", "%(signer)s", "Data: %(ts)s"]
+        if reason:
+            lines.append("Motivo: %(reason)s")
+        if location:
+            lines.append("Local: %(location)s")
+        stamp_style = _rotated_stamp_style_cls()(
+            page_rotation=page_rotation,
+            stamp_text="\n".join(lines),
+            timestamp_format="%d/%m/%Y %H:%M:%S %z",
+            border_width=1,
+            text_box_style=TextBoxStyle(font_size=8),
+        )
 
-    # Texto do carimbo visual (estilo Adobe)
-    lines = ["Assinado digitalmente por:", "%(signer)s", "Data: %(ts)s"]
-    if reason:
-        lines.append("Motivo: %(reason)s")
-    if location:
-        lines.append("Local: %(location)s")
-    stamp_style = _rotated_stamp_style_cls()(
-        page_rotation=page_rotation,
-        stamp_text="\n".join(lines),
-        timestamp_format="%d/%m/%Y %H:%M:%S %z",
-        border_width=1,
-        text_box_style=TextBoxStyle(font_size=8),
-    )
+        timestamper = HTTPTimeStamper(tsa_url.strip()) if tsa_url.strip() else None
 
-    timestamper = HTTPTimeStamper(tsa_url.strip()) if tsa_url.strip() else None
+        pdf_signer = signers.PdfSigner(
+            meta, signer=signer, timestamper=timestamper,
+            stamp_style=stamp_style, new_field_spec=new_field_spec,
+        )
 
-    pdf_signer = signers.PdfSigner(
-        meta, signer=signer, timestamper=timestamper,
-        stamp_style=stamp_style, new_field_spec=new_field_spec,
-    )
-
-    with open(src, "rb") as inf:
-        w = IncrementalPdfFileWriter(inf, strict=False)
-        # Se invisível, o pyHanko cria automaticamente um campo sem retângulo
-        with open(out_path, "wb") as outf:
-            pdf_signer.sign_pdf(
-                w,
-                appearance_text_params={"reason": reason, "location": location},
-                output=outf,
-            )
+        with open(sign_src, "rb") as inf:
+            w = IncrementalPdfFileWriter(inf, strict=False)
+            # Se invisível, o pyHanko cria automaticamente um campo sem retângulo
+            with open(out_path, "wb") as outf:
+                pdf_signer.sign_pdf(
+                    w,
+                    appearance_text_params={"reason": reason, "location": location},
+                    output=outf,
+                )
+    finally:
+        if norm_path is not None:
+            cleanup_file(str(norm_path))
 
 
 def _pfx_signer_factory(pfx_path: Path, password: str):
