@@ -18,6 +18,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+def _winsign():
+    """
+    Importa o módulo winsign funcionando nos dois modos de execução:
+      - app empacotado / testes:  backend.main  → "from backend import winsign"
+      - start.bat (cd backend):   main          → "import winsign"
+    """
+    try:
+        from backend import winsign
+    except ImportError:
+        import winsign  # type: ignore
+    return winsign
+
+
 app = FastAPI(title="PDF Flow", version="1.0.0")
 
 app.add_middleware(
@@ -1318,7 +1331,7 @@ def _pfx_signer_factory(pfx_path: Path, password: str):
             raise HTTPException(401, "Não foi possível carregar o certificado (senha incorreta?)")
         # Completa a cadeia (ACs intermediárias) se o .pfx não trouxer
         try:
-            from backend import winsign
+            winsign = _winsign()
             signer.cert_registry.register_multiple(winsign._collect_chain(signer.signing_cert))
         except Exception:
             pass
@@ -1328,7 +1341,7 @@ def _pfx_signer_factory(pfx_path: Path, password: str):
 
 def _win_signer_factory(thumbprint: str):
     def factory():
-        from backend import winsign
+        winsign = _winsign()
         try:
             signer, _info = winsign.make_pyhanko_signer(thumbprint)
         except winsign.WinCertError as e:
@@ -1340,7 +1353,7 @@ def _win_signer_factory(thumbprint: str):
 @app.get("/api/win-certs")
 async def win_certs():
     """Lista os certificados digitais instalados no Windows (com chave privada)."""
-    from backend import winsign
+    winsign = _winsign()
     if not winsign.IS_WINDOWS:
         return {"available": False, "certs": []}
     certs = await asyncio.to_thread(winsign.list_certificates)
@@ -1370,7 +1383,7 @@ async def sign_pdf(
     out_path = UPLOAD_DIR / f"{uuid.uuid4()}.pdf"
     try:
         if win_thumbprint.strip():
-            from backend import winsign
+            winsign = _winsign()
             cert = next((c for c in winsign.list_certificates()
                          if c["thumbprint"] == win_thumbprint.strip().upper()), None)
             if not cert:

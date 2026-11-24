@@ -33,6 +33,8 @@ dist/
 build/
 *.manifest
 *.spec
+# Mantém o spec principal do projeto versionado (necessário para o build.bat)
+!pdf_flow.spec
 
 # ── Instalador (Inno Setup output) ───────────────────
 installer/Output/

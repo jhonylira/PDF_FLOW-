@@ -28,6 +28,16 @@ if not exist "venv\Scripts\activate.bat" (
 :: Activate venv
 call venv\Scripts\activate.bat
 
+:: Confere se as bibliotecas essenciais estao instaladas (inclui a de assinatura digital).
+:: Se o venv foi criado antes de uma atualizacao, instala o que estiver faltando.
+python -c "import fastapi, uvicorn, fitz, pikepdf, pyhanko" >nul 2>&1
+if errorlevel 1 (
+    echo [INFO] Dependencias faltando - instalando/atualizando (aguarde)...
+    pip install -r requirements.txt --quiet
+    echo [OK] Dependencias atualizadas!
+    echo.
+)
+
 :: Start server
 echo [OK] Iniciando servidor na porta 8000...
 echo [OK] Abra o navegador em: http://localhost:8000
