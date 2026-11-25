@@ -2,7 +2,7 @@
 ; Download Inno Setup: https://jrsoftware.org/isdl.php
 
 #define AppName    "PDF Flow"
-#define AppVersion "1.1.0"
+#define AppVersion "1.2.2"
 #define AppPublisher "Arquiteto J.M.C.L"
 #define AppURL     "http://localhost:8000"
 #define AppExeName "PDFFlow.exe"

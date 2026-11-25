@@ -45,12 +45,12 @@ echo [OK] Python: !PYTHON!
 if not exist "venv\Scripts\activate.bat" (
     echo [1/6] Criando ambiente virtual...
     !PYTHON! -m venv venv
-    echo [1/6] Instalando dependencias...
-    venv\Scripts\pip install -r requirements.txt --quiet
 ) else (
     echo [1/6] Ambiente virtual encontrado.
 )
 call venv\Scripts\activate.bat
+echo [1/6] Instalando/atualizando dependencias do requirements.txt...
+venv\Scripts\pip install -r requirements.txt --quiet
 
 :: ── Instalar PyInstaller e pystray ──────────────────────────────
 echo [2/6] Instalando PyInstaller e pystray...
@@ -97,7 +97,7 @@ if "!INNO!"=="" (
     ) else (
         echo.
         echo  =====================================================
-        echo   [OK] Instalador: dist\PDFFlow_Setup_v1.1.0.exe
+        echo   [OK] Instalador: dist\PDFFlow_Setup_v1.2.2.exe
         echo  =====================================================
     )
 )
