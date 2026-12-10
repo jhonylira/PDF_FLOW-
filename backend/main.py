@@ -1165,12 +1165,14 @@ async def sign_prepare(file: UploadFile = File(...)):
 
 
 @app.get("/api/sign/preview/{doc_id}/{page}")
-async def sign_preview(doc_id: str, page: int):
+async def sign_preview(doc_id: str, page: int, hq: int = 0):
     src = _sign_doc_path(doc_id)
     doc = fitz.open(str(src))
     try:
         pg = doc[max(0, min(page - 1, doc.page_count - 1))]
-        zoom = min(2.0, 900 / max(pg.rect.width, pg.rect.height))  # ~900px no maior lado
+        target_px = 2600 if hq else 1300
+        max_zoom = 4.0 if hq else 2.5
+        zoom = min(max_zoom, target_px / max(pg.rect.width, pg.rect.height, 1))
         pix = pg.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
         return Response(pix.tobytes("png"), media_type="image/png")
     finally:
@@ -1376,8 +1378,8 @@ def _sign_pdf_sync(
                 page_rotation=rot,
                 stamp_text=stamp_text,
                 timestamp_format=ts_fmt,
-                border_width=1,
-                text_box_style=TextBoxStyle(font_size=8),
+                border_width=0,
+                text_box_style=TextBoxStyle(font_size=8, border_width=0),
             )
 
         stamp_style = _make_style(page_rotation)
@@ -1411,6 +1413,9 @@ def _sign_pdf_sync(
                         generic.pdf_name("/Subtype"): generic.pdf_name("/Stamp"),
                         generic.pdf_name("/Rect"): generic.ArrayObject(
                             [generic.FloatObject(v) for v in p_box]
+                        ),
+                        generic.pdf_name("/Border"): generic.ArrayObject(
+                            [generic.NumberObject(0), generic.NumberObject(0), generic.NumberObject(0)]
                         ),
                         generic.pdf_name("/P"): page_ref,
                         # 4 (Print) | 64 (ReadOnly) | 128 (Locked) = 196
@@ -1513,9 +1518,9 @@ async def sign_pdf(
         if info["expired"]:
             raise HTTPException(400, f"Certificado expirado em {info['valid_to']}")
 
-        # Sanitiza o retângulo
-        x = min(max(x, 0.0), 0.98); y = min(max(y, 0.0), 0.98)
-        w = min(max(w, 0.02), 1.0 - x); h = min(max(h, 0.02), 1.0 - y)
+        # Sanitiza o retângulo (permite caixas pequenas em carimbos de pranchas A1/A0)
+        x = min(max(x, 0.0), 0.995); y = min(max(y, 0.0), 0.995)
+        w = min(max(w, 0.005), 1.0 - x); h = min(max(h, 0.005), 1.0 - y)
 
         await asyncio.to_thread(
             _sign_pdf_sync, src, out_path, factory,

@@ -97,7 +97,7 @@ if "!INNO!"=="" (
     ) else (
         echo.
         echo  =====================================================
-        echo   [OK] Instalador: dist\PDFFlow_Setup_v1.2.3.exe
+        echo   [OK] Instalador: dist\PDFFlow_Setup_v1.2.4.exe
         echo  =====================================================
     )
 )

@@ -1196,20 +1196,31 @@ function toolSign() {
         </div>
         <div id="signPreviewWrap" class="sign-preview-wrap" hidden>
           <div class="sign-pager">
-            <button class="sign-pg-btn" id="pgPrev" title="Página anterior">‹</button>
+            <button type="button" class="sign-pg-btn" id="pgPrev" title="Página anterior">‹</button>
             <span id="pgLabel">Página 1 de 1</span>
-            <button class="sign-pg-btn" id="pgNext" title="Próxima página">›</button>
-            <button class="sign-pg-btn sign-change" id="pgChange" title="Trocar PDF">Trocar PDF</button>
-          </div>
-          <div class="sign-stage" id="signStage">
-            <img id="signImg" alt="Pré-visualização da página" draggable="false">
-            <div class="sign-box" id="signBox">
-              <div class="sign-box-label">Assinatura</div>
-              <div class="sign-box-handle" id="signHandle"></div>
+            <button type="button" class="sign-pg-btn" id="pgNext" title="Próxima página">›</button>
+            <div class="sign-zoom-bar">
+              <button type="button" class="sign-pg-btn" id="zmOut" title="Diminuir zoom" disabled>−</button>
+              <button type="button" class="sign-pg-btn sign-zm-pct" id="zmReset" title="Voltar para 100% (ajustar à tela)">100%</button>
+              <button type="button" class="sign-pg-btn" id="zmIn" title="Aumentar zoom">+</button>
+              <button type="button" class="sign-pg-btn sign-pan-btn" id="zmPan" title="Modo mover página (ou segure Espaço / botão do meio do mouse)">🖐</button>
             </div>
-            <div class="sign-loading" id="signLoading">Carregando página...</div>
+            <button type="button" class="sign-pg-btn sign-change" id="pgChange" title="Trocar PDF">Trocar PDF</button>
           </div>
-          <div class="hint">Arraste o retângulo para posicionar, puxe o canto para redimensionar, ou clique e arraste numa área vazia para desenhar um novo.</div>
+          <div class="sign-viewport" id="signViewport">
+            <div class="sign-stage" id="signStage">
+              <img id="signImg" alt="Pré-visualização da página" draggable="false">
+              <div class="sign-box" id="signBox">
+                <div class="sign-box-clip"><div class="sign-box-label">Assinatura</div></div>
+                <div class="sign-box-handle handle-nw" data-dir="nw" title="Redimensionar"></div>
+                <div class="sign-box-handle handle-ne" data-dir="ne" title="Redimensionar"></div>
+                <div class="sign-box-handle handle-sw" data-dir="sw" title="Redimensionar"></div>
+                <div class="sign-box-handle handle-se" data-dir="se" title="Redimensionar"></div>
+              </div>
+              <div class="sign-loading" id="signLoading">Carregando página...</div>
+            </div>
+          </div>
+          <div class="hint">Role o scroll do mouse sobre a página para dar <strong>zoom</strong> no carimbo da prancha; segure <strong>Espaço</strong> (ou o botão do meio / 🖐) e arraste para mover a folha. Puxe qualquer um dos 4 cantos para ajustar o tamanho exato.</div>
         </div>
       </div>
 
@@ -1288,10 +1299,34 @@ function toolSign() {
     // retângulo em frações (0..1) da página visível, origem canto sup. esquerdo
     box: { x: 0.55, y: 0.82, w: 0.38, h: 0.1 },
     cert: null, certOk: false, allPages: false,
+    zoom: 1, panMode: false, hqLoadedPage: 0,
   };
   const $ = id => document.getElementById(id);
 
+  let spaceDown = false;
+  const onKeyDown = e => {
+    if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      e.preventDefault();
+      spaceDown = true;
+      $('signViewport')?.classList.add('is-panning');
+    }
+  };
+  const onKeyUp = e => {
+    if (e.code === 'Space') {
+      spaceDown = false;
+      if (!st.panMode) $('signViewport')?.classList.remove('is-panning');
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
   window.__onModalClose = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('resize', applyStageSize);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', endDrag);
+    window.removeEventListener('pointercancel', endDrag);
     if (st.docId) fetch(`${API}/api/sign/${st.docId}`, { method: 'DELETE' }).catch(() => {});
   };
 
@@ -1368,23 +1403,104 @@ function toolSign() {
     }
   }});
 
-  // ── 2) Pré-visualização e paginação ──
+  // ── 2) Pré-visualização, Zoom/Pan e Paginação ──
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  const vp = $('signViewport');
+  const stage = $('signStage');
+
+  function baseStageWidth() {
+    const [pw, ph] = st.pages[st.page - 1] || [595, 842];
+    const availW = Math.max(260, (vp.clientWidth || 560) - 16);
+    const maxH = Math.max(300, Math.round(window.innerHeight * 0.66));
+    return Math.min(availW, Math.round(maxH * (pw / ph)));
+  }
+
+  function applyStageSize() {
+    if (!st.pages.length || !$('signViewport')) return;
+    const [pw, ph] = st.pages[st.page - 1];
+    const wPx = Math.round(baseStageWidth() * st.zoom);
+    const hPx = Math.round(wPx * (ph / pw));
+    stage.style.width = wPx + 'px';
+    stage.style.height = hPx + 'px';
+    renderBox();
+  }
+  window.addEventListener('resize', applyStageSize);
+
+  function maybeUpgradeHQ() {
+    if (!st.docId || st.zoom <= 1.4 || st.hqLoadedPage === st.page) return;
+    st.hqLoadedPage = st.page;
+    const hqImg = new Image();
+    const targetPage = st.page;
+    hqImg.onload = () => {
+      if (st.page === targetPage && $('signImg')) $('signImg').src = hqImg.src;
+    };
+    hqImg.src = `${API}/api/sign/preview/${st.docId}/${st.page}?hq=1`;
+  }
+
+  function setPanMode(on) {
+    st.panMode = !!on;
+    $('zmPan').classList.toggle('active', st.panMode);
+    vp.classList.toggle('is-panning', st.panMode || spaceDown);
+  }
+
+  function setZoom(newZoom, clientX, clientY) {
+    if (!st.pages.length) return;
+    const z = clamp(Math.round(newZoom * 100) / 100, 1, 8);
+    const vr = vp.getBoundingClientRect();
+    const sr = stage.getBoundingClientRect();
+    const cx = clientX !== undefined ? clientX : (vr.left + vr.width / 2);
+    const cy = clientY !== undefined ? clientY : (vr.top + vr.height / 2);
+    const fx = sr.width > 0 ? clamp((cx - sr.left) / sr.width, 0, 1) : 0.5;
+    const fy = sr.height > 0 ? clamp((cy - sr.top) / sr.height, 0, 1) : 0.5;
+    const offX = cx - vr.left;
+    const offY = cy - vr.top;
+
+    st.zoom = z;
+    applyStageSize();
+
+    vp.scrollLeft = Math.max(0, stage.offsetLeft + fx * stage.offsetWidth  - offX);
+    vp.scrollTop  = Math.max(0, stage.offsetTop  + fy * stage.offsetHeight - offY);
+
+    $('zmReset').textContent = Math.round(z * 100) + '%';
+    $('zmOut').disabled = z <= 1;
+    $('zmIn').disabled = z >= 8;
+    if (z <= 1 && st.panMode) setPanMode(false);
+    maybeUpgradeHQ();
+  }
+
+  $('zmIn').onclick    = () => setZoom(st.zoom < 2 ? st.zoom + 0.5 : st.zoom + 1);
+  $('zmOut').onclick   = () => setZoom(st.zoom <= 2 ? st.zoom - 0.5 : st.zoom - 1);
+  $('zmReset').onclick = () => { setZoom(1); vp.scrollLeft = 0; vp.scrollTop = 0; };
+  $('zmPan').onclick   = () => setPanMode(!st.panMode);
+
+  vp.addEventListener('wheel', e => {
+    if (!st.pages.length) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.22 : (1 / 1.22);
+    setZoom(st.zoom * factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  vp.addEventListener('contextmenu', e => { if (st.zoom > 1) e.preventDefault(); });
+
   function loadPage() {
-    const [w, h] = st.pages[st.page - 1];
-    $('signStage').style.aspectRatio = `${w} / ${h}`;
+    st.hqLoadedPage = 0;
     $('pgLabel').textContent = `Página ${st.page} de ${st.pages.length}`;
     $('pgPrev').disabled = st.page <= 1;
     $('pgNext').disabled = st.page >= st.pages.length;
     $('signLoading').style.display = 'flex';
-    $('signImg').onload = () => { $('signLoading').style.display = 'none'; };
+    $('signImg').onload = () => {
+      $('signLoading').style.display = 'none';
+      if (st.zoom > 1.4) maybeUpgradeHQ();
+    };
     $('signImg').onerror = () => { $('signLoading').textContent = 'Não foi possível exibir esta página'; };
     $('signLoading').textContent = 'Carregando página...';
     $('signImg').src = `${API}/api/sign/preview/${st.docId}/${st.page}`;
-    renderBox();
+    requestAnimationFrame(() => applyStageSize());
   }
   $('pgPrev').onclick = () => { if (st.page > 1) { st.page--; loadPage(); } };
   $('pgNext').onclick = () => { if (st.page < st.pages.length) { st.page++; loadPage(); } };
   $('pgChange').onclick = () => {
+    setZoom(1);
     $('signStep1').hidden = false; $('signPreviewWrap').hidden = true;
     $('dz').querySelector('input[type=file]').click();
   };
@@ -1395,6 +1511,10 @@ function toolSign() {
     el.style.left = (b.x * 100) + '%';  el.style.top = (b.y * 100) + '%';
     el.style.width = (b.w * 100) + '%'; el.style.height = (b.h * 100) + '%';
     el.style.display = vis ? '' : 'none';
+    // Esconde o rótulo textual quando a caixa estiver muito estreita na tela para não poluir a leitura
+    const pxW = (stage.offsetWidth || 500) * b.w;
+    const pxH = (stage.offsetHeight || 500) * b.h;
+    el.classList.toggle('is-compact', pxW < 64 || pxH < 22);
     if ($('signPagesGroup')) $('signPagesGroup').hidden = !vis;
     updateScopeUI();
   }
@@ -1408,49 +1528,81 @@ function toolSign() {
     };
   });
 
-  // ── Arrastar / redimensionar / desenhar (Pointer Events = mouse + toque) ──
-  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
-  const stage = $('signStage');
+  // ── Arrastar / redimensionar (4 cantos) / desenhar / pan (Pointer Events) ──
+  const MIN_W = 0.006, MIN_H = 0.005;
   let drag = null;
   function rel(e) {
     const r = stage.getBoundingClientRect();
     return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
   }
-  stage.addEventListener('pointerdown', e => {
-    if (!$('signVisible').checked) return;
+  vp.addEventListener('pointerdown', e => {
+    const wantPan = st.panMode || spaceDown || e.button === 1 || (e.button === 2 && st.zoom > 1);
+    if (wantPan) {
+      e.preventDefault();
+      drag = { mode: 'pan', cx0: e.clientX, cy0: e.clientY, sl0: vp.scrollLeft, st0: vp.scrollTop, target: vp };
+      vp.classList.add('is-grabbing');
+      vp.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (e.button !== 0 || !$('signVisible').checked) return;
+    if (!stage.contains(e.target)) return;
     e.preventDefault();
     const p = rel(e);
-    if (e.target.id === 'signHandle') drag = { mode: 'resize', p0: p, b0: { ...st.box } };
-    else if (e.target.closest('#signBox')) drag = { mode: 'move', p0: p, b0: { ...st.box } };
-    else { drag = { mode: 'draw', p0: p }; st.box = { x: p.x, y: p.y, w: 0.02, h: 0.02 }; renderBox(); }
+    const handle = e.target.closest('.sign-box-handle');
+    if (handle) {
+      drag = { mode: 'resize', dir: handle.dataset.dir || 'se', p0: p, b0: { ...st.box }, target: stage };
+    } else if (e.target.closest('#signBox')) {
+      drag = { mode: 'move', p0: p, b0: { ...st.box }, target: stage };
+    } else {
+      drag = { mode: 'draw', p0: p, b0: { ...st.box }, cx0: e.clientX, cy0: e.clientY, moved: false, target: stage };
+    }
     stage.setPointerCapture(e.pointerId);
   });
-  stage.addEventListener('pointermove', e => {
+  const onPointerMove = e => {
     if (!drag) return;
+    if (drag.mode === 'pan') {
+      vp.scrollLeft = drag.sl0 - (e.clientX - drag.cx0);
+      vp.scrollTop  = drag.st0 - (e.clientY - drag.cy0);
+      return;
+    }
     const p = rel(e), b = st.box;
     if (drag.mode === 'move') {
       b.x = clamp(drag.b0.x + p.x - drag.p0.x, 0, 1 - b.w);
       b.y = clamp(drag.b0.y + p.y - drag.p0.y, 0, 1 - b.h);
     } else if (drag.mode === 'resize') {
-      b.w = clamp(drag.b0.w + p.x - drag.p0.x, 0.06, 1 - b.x);
-      b.h = clamp(drag.b0.h + p.y - drag.p0.y, 0.03, 1 - b.y);
-    } else {
-      b.x = Math.min(drag.p0.x, p.x); b.y = Math.min(drag.p0.y, p.y);
-      b.w = Math.abs(p.x - drag.p0.x); b.h = Math.abs(p.y - drag.p0.y);
+      const x0 = drag.b0.x, y0 = drag.b0.y, x1 = x0 + drag.b0.w, y1 = y0 + drag.b0.h;
+      const dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
+      const nx0 = drag.dir.includes('w') ? clamp(x0 + dx, 0, x1 - MIN_W) : x0;
+      const nx1 = drag.dir.includes('e') ? clamp(x1 + dx, x0 + MIN_W, 1) : x1;
+      const ny0 = drag.dir.includes('n') ? clamp(y0 + dy, 0, y1 - MIN_H) : y0;
+      const ny1 = drag.dir.includes('s') ? clamp(y1 + dy, y0 + MIN_H, 1) : y1;
+      b.x = nx0; b.y = ny0; b.w = nx1 - nx0; b.h = ny1 - ny0;
+    } else if (drag.mode === 'draw') {
+      if (!drag.moved && Math.hypot(e.clientX - drag.cx0, e.clientY - drag.cy0) < 5) return;
+      drag.moved = true;
+      const x0 = Math.min(drag.p0.x, p.x), y0 = Math.min(drag.p0.y, p.y);
+      b.x = clamp(x0, 0, 1 - MIN_W);
+      b.y = clamp(y0, 0, 1 - MIN_H);
+      b.w = clamp(Math.abs(p.x - drag.p0.x), MIN_W, 1 - b.x);
+      b.h = clamp(Math.abs(p.y - drag.p0.y), MIN_H, 1 - b.y);
     }
     renderBox();
-  });
+  };
+  window.addEventListener('pointermove', onPointerMove);
   const endDrag = () => {
-    if (drag && drag.mode === 'draw' && (st.box.w < 0.06 || st.box.h < 0.03)) {
-      // clique simples: centraliza um retângulo padrão no ponto clicado
-      const w = 0.38, h = 0.1;
+    if (!drag) return;
+    if (drag.mode === 'pan') {
+      vp.classList.remove('is-grabbing');
+    } else if (drag.mode === 'draw' && !drag.moved) {
+      // Clique simples sem arrastar: move o retângulo atual mantendo o tamanho já ajustado pelo usuário
+      const w = drag.b0.w, h = drag.b0.h;
       st.box = { x: clamp(drag.p0.x - w / 2, 0, 1 - w), y: clamp(drag.p0.y - h / 2, 0, 1 - h), w, h };
       renderBox();
     }
     drag = null;
   };
-  stage.addEventListener('pointerup', endDrag);
-  stage.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
 
   // ── 3) Certificado ──
   // Modo "win": certificados instalados no Windows (como o Adobe)
