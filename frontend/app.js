@@ -1246,6 +1246,14 @@ function toolSign() {
         <div class="form-group">
           <label class="checkbox-row"><input type="checkbox" id="signVisible" checked> Assinatura visível na página</label>
         </div>
+        <div class="form-group" id="signPagesGroup">
+          <label>Páginas com o carimbo visual</label>
+          <div class="cert-tabs" id="signScopeTabs">
+            <button type="button" class="cert-tab active" data-scope="current">📄 Página atual</button>
+            <button type="button" class="cert-tab" data-scope="all" id="tabAllPages">📑 Todas as páginas</button>
+          </div>
+          <div class="hint" id="signScopeHint">O carimbo aparecerá apenas na página exibida ao lado (a assinatura digital protege o PDF inteiro).</div>
+        </div>
         <div class="form-group">
           <label>Motivo <span style="color:var(--muted);font-weight:400">(opcional)</span></label>
           <input type="text" id="signReason" list="reasonList" placeholder="Ex: Aprovo este documento">
@@ -1279,7 +1287,7 @@ function toolSign() {
     docId: null, pages: [], page: 1, fileName: 'documento.pdf',
     // retângulo em frações (0..1) da página visível, origem canto sup. esquerdo
     box: { x: 0.55, y: 0.82, w: 0.38, h: 0.1 },
-    cert: null, certOk: false,
+    cert: null, certOk: false, allPages: false,
   };
   const $ = id => document.getElementById(id);
 
@@ -1287,9 +1295,30 @@ function toolSign() {
     if (st.docId) fetch(`${API}/api/sign/${st.docId}`, { method: 'DELETE' }).catch(() => {});
   };
 
+  function updateScopeUI() {
+    const n = st.pages.length;
+    const allTab = $('tabAllPages');
+    if (allTab) allTab.textContent = n > 1 ? `📑 Todas as páginas (${n})` : '📑 Todas as páginas';
+    const boxLbl = document.querySelector('#signBox .sign-box-label');
+    if (boxLbl) boxLbl.textContent = (st.allPages && n > 1) ? `Assinatura (${n} págs)` : 'Assinatura';
+    const hint = $('signScopeHint');
+    if (hint) {
+      hint.textContent = st.allPages
+        ? 'O carimbo será aplicado nesta mesma posição em todas as páginas do PDF.'
+        : 'O carimbo aparecerá apenas na página exibida ao lado (a assinatura digital protege o PDF inteiro).';
+    }
+    const btnLbl = document.querySelector('#btnGo .btn-label');
+    if (btnLbl) {
+      btnLbl.textContent = ($('signVisible').checked && st.allPages && n > 1)
+        ? `Assinar todas as páginas (${n})`
+        : 'Assinar PDF';
+    }
+  }
+
   function updateBtn() {
     const certReady = st.mode === 'win' ? !!st.winThumb : !!(st.cert && $('certPass').value);
     $('btnGo').disabled = !(st.docId && certReady);
+    updateScopeUI();
   }
 
   // ── 1) PDF → prepare ──
@@ -1362,11 +1391,22 @@ function toolSign() {
 
   function renderBox() {
     const b = st.box, el = $('signBox');
+    const vis = $('signVisible').checked;
     el.style.left = (b.x * 100) + '%';  el.style.top = (b.y * 100) + '%';
     el.style.width = (b.w * 100) + '%'; el.style.height = (b.h * 100) + '%';
-    el.style.display = $('signVisible').checked ? '' : 'none';
+    el.style.display = vis ? '' : 'none';
+    if ($('signPagesGroup')) $('signPagesGroup').hidden = !vis;
+    updateScopeUI();
   }
   $('signVisible').onchange = renderBox;
+
+  document.querySelectorAll('#signScopeTabs .cert-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('#signScopeTabs .cert-tab').forEach(t => t.classList.toggle('active', t === tab));
+      st.allPages = tab.dataset.scope === 'all';
+      updateScopeUI();
+    };
+  });
 
   // ── Arrastar / redimensionar / desenhar (Pointer Events = mouse + toque) ──
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -1417,9 +1457,9 @@ function toolSign() {
   // Modo "pfx": arquivo .pfx/.p12 + senha
   st.mode = 'win'; st.winThumb = null;
 
-  document.querySelectorAll('.cert-tab').forEach(tab => {
+  document.querySelectorAll('.cert-tab[data-mode]').forEach(tab => {
     tab.onclick = () => {
-      document.querySelectorAll('.cert-tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.cert-tab[data-mode]').forEach(t => t.classList.toggle('active', t === tab));
       st.mode = tab.dataset.mode;
       $('modeWin').hidden = st.mode !== 'win';
       $('modePfx').hidden = st.mode !== 'pfx';
@@ -1522,6 +1562,7 @@ function toolSign() {
       fd.append('cert_password', $('certPass').value);
     }
     fd.append('visible', $('signVisible').checked ? 'true' : 'false');
+    fd.append('all_pages', ($('signVisible').checked && st.allPages) ? 'true' : 'false');
     fd.append('page', st.page);
     ['x', 'y', 'w', 'h'].forEach(k => fd.append(k, st.box[k].toFixed(5)));
     fd.append('reason', $('signReason').value.trim());

@@ -1291,17 +1291,26 @@ def _sign_pdf_sync(
     src: Path, out_path: Path, signer_factory,
     visible: bool, page_idx: int, box_fracs: Tuple[float, float, float, float],
     reason: str, location: str, contact: str, tsa_url: str,
+    all_pages: bool = False,
 ):
     """
     Executa a assinatura (síncrona — roda numa thread separada).
     `signer_factory` é uma função que devolve o "assinador" do pyHanko:
       - arquivo .pfx  → SimpleSigner (chave carregada do arquivo)
       - Windows       → WindowsStoreSigner (chave fica no Windows/token)
+
+    Quando `visible=True` e `all_pages=True`, o campo clicável `/Sig` fica em
+    `page_idx` e as demais páginas recebem o mesmo carimbo visual (`/Stamp`
+    somente-leitura/imprimível) na mesma escrita incremental, antes de o
+    `sign_pdf` selar criptograficamente o documento inteiro de uma só vez.
     """
+    from datetime import datetime
+    import tzlocal
     from pyhanko.sign import signers, fields
     from pyhanko.sign.timestamps import HTTPTimeStamper
+    from pyhanko.pdf_utils import generic
     from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
-    from pyhanko.stamp import TextStampStyle
+    from pyhanko.pdf_utils.layout import BoxConstraints
     from pyhanko.pdf_utils.text import TextBoxStyle
 
     signer = signer_factory()
@@ -1323,12 +1332,22 @@ def _sign_pdf_sync(
 
         new_field_spec = None
         page_rotation = 0
+        extra_stamps: List[Tuple[int, int, Tuple[float, float, float, float]]] = []
         if visible:
             doc = fitz.open(str(sign_src))
-            page_idx = max(0, min(page_idx, doc.page_count - 1))
-            page_rotation = doc[page_idx].rotation
-            box = _box_from_fractions(doc[page_idx], *box_fracs)
-            doc.close()
+            try:
+                total_pages = doc.page_count
+                page_idx = max(0, min(page_idx, total_pages - 1))
+                page_rotation = doc[page_idx].rotation
+                box = _box_from_fractions(doc[page_idx], *box_fracs)
+                if all_pages and total_pages > 1:
+                    for p_i in range(total_pages):
+                        if p_i != page_idx:
+                            extra_stamps.append(
+                                (p_i, doc[p_i].rotation, _box_from_fractions(doc[p_i], *box_fracs))
+                            )
+            finally:
+                doc.close()
             new_field_spec = fields.SigFieldSpec(
                 sig_field_name=field_name, on_page=page_idx, box=box,
             )
@@ -1348,14 +1367,20 @@ def _sign_pdf_sync(
             lines.append("Motivo: %(reason)s")
         if location:
             lines.append("Local: %(location)s")
-        stamp_style = _rotated_stamp_style_cls()(
-            page_rotation=page_rotation,
-            stamp_text="\n".join(lines),
-            timestamp_format="%d/%m/%Y %H:%M:%S %z",
-            border_width=1,
-            text_box_style=TextBoxStyle(font_size=8),
-        )
+        stamp_text = "\n".join(lines)
+        ts_fmt = "%d/%m/%Y %H:%M:%S %z"
+        RotatedCls = _rotated_stamp_style_cls()
 
+        def _make_style(rot: int):
+            return RotatedCls(
+                page_rotation=rot,
+                stamp_text=stamp_text,
+                timestamp_format=ts_fmt,
+                border_width=1,
+                text_box_style=TextBoxStyle(font_size=8),
+            )
+
+        stamp_style = _make_style(page_rotation)
         timestamper = HTTPTimeStamper(tsa_url.strip()) if tsa_url.strip() else None
 
         pdf_signer = signers.PdfSigner(
@@ -1365,6 +1390,36 @@ def _sign_pdf_sync(
 
         with open(sign_src, "rb") as inf:
             w = IncrementalPdfFileWriter(inf, strict=False)
+
+            if extra_stamps:
+                ts_now = datetime.now(tzlocal.get_localzone()).strftime(ts_fmt)
+                extra_text_params = {
+                    "signer": signer.subject_name or "",
+                    "ts": ts_now,
+                    "reason": reason,
+                    "location": location,
+                }
+                for p_i, p_rot, p_box in extra_stamps:
+                    bw = max(abs(p_box[2] - p_box[0]), 1.0)
+                    bh = max(abs(p_box[3] - p_box[1]), 1.0)
+                    st_obj = _make_style(p_rot).create_stamp(
+                        w, BoxConstraints(width=bw, height=bh), extra_text_params
+                    )
+                    page_ref, _ = w.find_page_for_modification(p_i)
+                    annot = generic.DictionaryObject({
+                        generic.pdf_name("/Type"): generic.pdf_name("/Annot"),
+                        generic.pdf_name("/Subtype"): generic.pdf_name("/Stamp"),
+                        generic.pdf_name("/Rect"): generic.ArrayObject(
+                            [generic.FloatObject(v) for v in p_box]
+                        ),
+                        generic.pdf_name("/P"): page_ref,
+                        # 4 (Print) | 64 (ReadOnly) | 128 (Locked) = 196
+                        generic.pdf_name("/F"): generic.NumberObject(196),
+                        generic.pdf_name("/NM"): generic.TextStringObject(f"{field_name}_p{p_i + 1}"),
+                    })
+                    st_obj.apply_appearance(annot)
+                    w.register_annotation(page_ref, w.add_object(annot))
+
             # Se invisível, o pyHanko cria automaticamente um campo sem retângulo
             with open(out_path, "wb") as outf:
                 pdf_signer.sign_pdf(
@@ -1425,6 +1480,7 @@ async def sign_pdf(
     cert_password: str = Form(""),
     win_thumbprint: str = Form(""),    # modo certificado do Windows
     visible: bool = Form(True),
+    all_pages: bool = Form(False),     # True = estampa o carimbo em todas as páginas
     page: int = Form(1),               # 1-based
     x: float = Form(0.6),              # frações 0..1 (origem canto sup. esquerdo)
     y: float = Form(0.85),
@@ -1464,6 +1520,7 @@ async def sign_pdf(
         await asyncio.to_thread(
             _sign_pdf_sync, src, out_path, factory,
             visible, page - 1, (x, y, w, h), reason, location, contact, tsa_url,
+            all_pages,
         )
 
         # Sucesso: apaga tudo (o .pfx NUNCA fica salvo em disco)

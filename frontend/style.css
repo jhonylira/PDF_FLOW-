@@ -1788,7 +1788,7 @@ body, .tool-card, .modal, .drop-zone, .toast, .level-btn, .size-btn,
 [data-theme="dark"] .sign-stage { border-color: var(--border); }
 
 /* Abas de origem do certificado + lista de certificados do Windows */
-#modeWin[hidden], #modePfx[hidden] { display: none; }
+#modeWin[hidden], #modePfx[hidden], #signPagesGroup[hidden] { display: none; }
 .cert-tabs {
   display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
   padding: 4px; background: var(--surface2, #f4f4f6);

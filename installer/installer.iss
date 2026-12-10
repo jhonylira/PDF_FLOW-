@@ -2,7 +2,7 @@
 ; Download Inno Setup: https://jrsoftware.org/isdl.php
 
 #define AppName    "PDF Flow"
-#define AppVersion "1.2.2"
+#define AppVersion "1.2.3"
 #define AppPublisher "Arquiteto J.M.C.L"
 #define AppURL     "http://localhost:8000"
 #define AppExeName "PDFFlow.exe"
@@ -49,8 +49,8 @@ Name: "desktopicon";    Description: "Criar ícone na Área de Trabalho"; GroupD
 Name: "startupicon";   Description: "Iniciar PDF Flow com o Windows";   GroupDescription: "Inicialização:"; Flags: unchecked
 
 [Files]
-; Todos os arquivos do build do PyInstaller
-Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Todos os arquivos do build do PyInstaller (ignora desktop.ini gerados pelo Google Drive)
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Excludes: "desktop.ini"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; Menu Iniciar
