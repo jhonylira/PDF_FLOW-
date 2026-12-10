@@ -1,0 +1,94 @@
+╔══════════════════════════════════════════════════════════════╗
+║              PDF Flow — Editor de PDF Profissional           ║
+║                        Versão 1.2.6                          ║
+║          Software Livre e Gratuito — Licença MIT             ║
+╚══════════════════════════════════════════════════════════════╝
+
+📋 O QUE É O PDF FLOW?
+──────────────────────
+PDF Flow é um editor e assinador digital de PDF completo, gratuito e
+de código aberto (Licença MIT) que roda 100% no seu computador.
+Seus arquivos, senhas e certificados NUNCA são enviados para a internet
+— tudo é processado localmente, com total privacidade (LGPD).
+
+Código-fonte oficial: https://github.com/jhonylira/PDF_FLOW-
+
+⚙️ REQUISITOS
+─────────────
+  • Windows 10 ou Windows 11 (64-bit)
+  • Navegador instalado (Chrome, Edge ou Firefox)
+  • Mínimo 4 GB de RAM recomendado
+
+📦 COMO INSTALAR
+────────────────
+  1. Execute o arquivo: PDFFlow_Setup_v1.2.6.exe
+  2. Siga os passos da instalação (Avançar → Instalar)
+  3. Após instalar, abra pelo Menu Iniciar ou atalho na Área de Trabalho
+
+⚠️ AVISO DO WINDOWS (SmartScreen)
+──────────────────────────────────
+  É normal o Windows exibir o aviso abaixo na primeira execução:
+  "O Windows protegeu o seu PC"
+
+  Para continuar:
+  1. Clique em "Mais informações"
+  2. Clique em "Executar assim mesmo"
+
+  Isso acontece porque o projeto é gratuito e de código aberto, sem
+  certificado comercial pago da Microsoft. Todo o código é auditável.
+
+🚀 COMO USAR (16 FERRAMENTAS INTEGRADAS)
+────────────────────────────────────────
+  1. Abra o "PDF Flow" pelo Menu Iniciar ou Área de Trabalho
+  2. O programa abrirá automaticamente no seu navegador
+  3. Escolha uma das 16 ferramentas disponíveis:
+
+  ┌────────────────────────────────────────────────────────────┐
+  │  ORGANIZAR PDF                                             │
+  │  ✦ Juntar PDF          — Une vários PDFs em um só          │
+  │  ✦ Dividir PDF         — Separa por intervalos de páginas  │
+  │  ✦ Dividir p/ Tamanho  — Fatia em partes de 20/25/30 MB    │
+  │  ✦ Remover páginas     — Apaga páginas indesejadas         │
+  │  ✦ Extrair páginas     — Salva páginas selecionadas        │
+  │  ✦ Organizar PDF       — Reordena páginas (drag & drop)    │
+  │  ✦ Girar páginas       — Rotaciona páginas em 90°/180°/270°│
+  ├────────────────────────────────────────────────────────────┤
+  │  OTIMIZAR PDF                                              │
+  │  ✦ Comprimir PDF       — Reduz o tamanho mantendo nitidez  │
+  │  ✦ Reparar PDF         — Corrige PDFs corrompidos          │
+  │  ✦ OCR PDF             — Torna PDFs escaneados editáveis   │
+  ├────────────────────────────────────────────────────────────┤
+  │  CONVERTER PDF                                             │
+  │  ✦ PDF → Imagens       — Exporta páginas em JPG ou PNG     │
+  │  ✦ PDF → Word          — Converte PDF em arquivo .docx     │
+  ├────────────────────────────────────────────────────────────┤
+  │  SEGURANÇA E ASSINATURA DIGITAL                            │
+  │  ✦ Adicionar senha     — Protege o PDF com AES-256         │
+  │  ✦ Remover senha       — Desbloqueia PDF com a senha atual │
+  │  ✦ Marca d'água        — Aplica texto diagonal/horizontal  │
+  │  ✦ Assinar digitalmente— Assinatura ICP-Brasil PAdES       │
+  │    (Windows A1/A3 ou .pfx, zoom até 800%, preview real,    │
+  │     sem borda preta e opção de carimbar todas as páginas)  │
+  └────────────────────────────────────────────────────────────┘
+
+💡 DICAS DE USO
+───────────────
+  • Suporta arquivos de até 300 MB (incluindo pranchas A1 e A0)
+  • Na assinatura digital, use a roda do mouse para dar zoom de até
+    800% no carimbo/selo da prancha e segure Espaço para arrastar
+  • Para fechar o programa, clique com o botão direito no ícone
+    da bandeja do Windows (perto do relógio) → "Encerrar PDF Flow"
+
+❓ PROBLEMAS COMUNS
+───────────────────
+  • O navegador não abriu automaticamente?
+    → Abra o navegador e acesse: http://127.0.0.1:8000
+
+  • OCR PDF informa que o Tesseract não foi encontrado?
+    → Instale o Tesseract OCR para Windows em:
+      C:\Program Files\Tesseract-OCR (com idioma Português)
+
+──────────────────────────────────────────────────────────────
+  Idealizado por Arquiteto J.M.C.L — Código Aberto (Licença MIT)
+  Processamento 100% local — Privacidade garantida (LGPD)
+──────────────────────────────────────────────────────────────

@@ -5,9 +5,7 @@ __pycache__/
 *.so
 *.egg-info/
 *.egg
-dist/
 build/
-*.spec
 
 # ── Virtual Environment ──────────────────────────────
 venv/
@@ -28,20 +26,19 @@ env/
 Thumbs.db
 desktop.ini
 
-# ── PyInstaller ──────────────────────────────────────
-dist/
+# ── PyInstaller & Dist ───────────────────────────────
 build/
 *.manifest
 *.spec
 # Mantém o spec principal do projeto versionado (necessário para o build.bat)
 !pdf_flow.spec
 
+# Pasta dist é ignorada, exceto o LEIA-ME de distribuição
+dist/*
+!dist/LEIA-ME.txt
+
 # ── Instalador (Inno Setup output) ───────────────────
 installer/Output/
-
-# Pasta dist é ignorada, exceto o LEIA-ME de distribuição
-dist/
-!dist/LEIA-ME.txt
 
 # ── Temporários ──────────────────────────────────────
 *.log

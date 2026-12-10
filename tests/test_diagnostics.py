@@ -830,6 +830,7 @@ class TestFrontendHeadlessBrowser(unittest.TestCase):
             [
                 browser_exe,
                 "--headless=new",
+                "--no-sandbox",
                 "--disable-gpu",
                 "--no-first-run",
                 "--no-default-browser-check",

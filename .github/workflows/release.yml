@@ -1,0 +1,115 @@
+name: Build & Publish Windows Installer
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - '.github/workflows/release.yml'
+      - 'installer/installer.iss'
+      - 'version_info.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    name: Compilar e Publicar Instalador Windows (.exe)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout do código-fonte
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11 (64-bit)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Instalar dependências e PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller websockets
+
+      - name: Executar suíte 100% de testes automatizados (24 testes + Chrome E2E)
+        shell: pwsh
+        run: |
+          python tests/test_diagnostics.py
+
+      - name: Gerar ícones da aplicação
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path assets -Force | Out-Null
+          python generate_icon.py
+
+      - name: Empacotar executável standalone (PyInstaller)
+        shell: pwsh
+        run: |
+          pyinstaller pdf_flow.spec --noconfirm --clean
+
+      - name: Compilar instalador Windows (Inno Setup 6)
+        id: build
+        shell: pwsh
+        run: |
+          $verMatch = Select-String -Path installer\installer.iss -Pattern '#define\s+AppVersion\s+"([^"]+)"'
+          $ver = if ($verMatch) { $verMatch.Matches[0].Groups[1].Value } else { "1.2.6" }
+          "tag_name=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          $candidates = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc installer\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Falha na compilação do Inno Setup ($LASTEXITCODE)" }
+
+          $setupExe = Get-ChildItem dist\PDFFlow_Setup_v*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $setupExe) { throw "Instalador PDFFlow_Setup_v*.exe não encontrado em dist\" }
+
+          Copy-Item $setupExe.FullName -Destination "dist\PDFFlow_Setup_Windows.exe" -Force
+
+          $h1 = (Get-FileHash $setupExe.FullName -Algorithm SHA256).Hash.ToLower()
+          $h2 = (Get-FileHash "dist\PDFFlow_Setup_Windows.exe" -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$h1  $($setupExe.Name)",
+            "$h2  PDFFlow_Setup_Windows.exe"
+          ) | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding UTF8
+
+      - name: Publicar Release Oficial com Link Direto de Download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.build.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          name: "PDF Flow ${{ steps.build.outputs.tag_name }} — Instalador Windows (64-bit)"
+          draft: false
+          prerelease: false
+          body: |
+            ## 📥 Download Pronto para Windows 10 / 11 (64-bit)
+
+            Não é necessário instalar Python nem configurar nada. Basta clicar no arquivo abaixo para baixar e instalar no seu computador:
+
+            👉 **[Baixar Instalador Automático (`PDFFlow_Setup_${{ steps.build.outputs.tag_name }}.exe`)](https://github.com/${{ github.repository }}/releases/latest/download/PDFFlow_Setup_${{ steps.build.outputs.tag_name }}.exe)**
+
+            ---
+
+            ### ✨ Destaques desta versão
+            - **16 ferramentas completas de PDF** rodando **100% offline no seu PC** (conformidade total com a LGPD).
+            - **Assinatura Digital ICP-Brasil (PAdES)** compatível com Adobe Acrobat Reader:
+              - Suporte a certificados instalados no Windows (**A1 e A3 / Token / Cartão**) e arquivos **`.pfx` / `.p12`**.
+              - **Assinatura em lote nas páginas**: alterne entre *"Página atual"* e *"Todas as páginas"*.
+              - **Modo Prancha CAD (A4 até A0)**: zoom de até **800%**, movimentação com `Espaço + arrastar`, preview WYSIWYG proporcional em tempo real e carimbo final **sem borda preta**.
+            - **Licença MIT**: 100% gratuito e de código aberto.
+
+            > **Aviso do Windows SmartScreen:** Na primeira execução, caso o Windows exiba *"O Windows protegeu o seu PC"*, clique em **Mais informações** → **Executar assim mesmo** (o aplicativo é gratuito/open-source e compilado diretamente deste código-fonte público).
+          files: |
+            dist/PDFFlow_Setup_v*.exe
+            dist/PDFFlow_Setup_Windows.exe
+            dist/LEIA-ME.txt
+            dist/SHA256SUMS.txt

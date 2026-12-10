@@ -1,9 +1,14 @@
 # PDF Flow — Editor e Assinador de PDF 100% Local
 
+[![Baixar para Windows](https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20BAIXAR%20PARA%20WINDOWS%20(.EXE)-Instalador%20Pronto%20v1.2.6-2ea44f?style=for-the-badge&logo=windows)](https://github.com/jhonylira/PDF_FLOW-/releases/latest/download/PDFFlow_Setup_v1.2.6.exe)
+
 ![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 ![Versão](https://img.shields.io/badge/vers%C3%A3o-1.2.6-blue)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2010%2F11-0078D6)
 ![Privacidade](https://img.shields.io/badge/processamento-100%25%20offline%20(LGPD)-emerald)
+
+> ### 📥 Link Direto para Baixar e Instalar no PC (Sem precisar de Python):
+> 👉 **[Clique aqui para baixar `PDFFlow_Setup_v1.2.6.exe` (Download Direto)](https://github.com/jhonylira/PDF_FLOW-/releases/latest/download/PDFFlow_Setup_v1.2.6.exe)** *(ou acesse a [página de Releases](https://github.com/jhonylira/PDF_FLOW-/releases/latest))*
 
 O **PDF Flow** é uma aplicação desktop gratuita e de código aberto (Licença MIT) para edição, otimização, conversão e **assinatura digital ICP-Brasil (PAdES)** de documentos PDF e pranchas técnicas de arquitetura e engenharia (A4 até A0).
 
