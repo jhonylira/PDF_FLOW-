@@ -63,9 +63,17 @@ def cleanup_dir(path: str):
 async def save_upload(file: UploadFile) -> Path:
     suffix = Path(file.filename).suffix or ".pdf"
     dest = UPLOAD_DIR / f"{uuid.uuid4()}{suffix}"
-    async with aiofiles.open(dest, "wb") as f:
-        while chunk := await file.read(1024 * 1024):  # 1MB chunks
-            await f.write(chunk)
+    total = 0
+    try:
+        async with aiofiles.open(dest, "wb") as f:
+            while chunk := await file.read(1024 * 1024):  # 1MB chunks
+                total += len(chunk)
+                if total > MAX_FILE_SIZE:
+                    raise HTTPException(413, "O arquivo excede o limite máximo de 300 MB")
+                await f.write(chunk)
+    except Exception:
+        cleanup_file(str(dest))
+        raise
     return dest
 
 
@@ -127,21 +135,37 @@ async def split_pdf(
         zip_path = UPLOAD_DIR / f"{uuid.uuid4()}.zip"
         out_files = []
 
-        if ranges.startswith("every:"):
-            step = int(ranges.split(":")[1])
-            parts = []
-            for start in range(0, total, step):
-                end = min(start + step, total)
-                parts.append(list(range(start, end)))
-        else:
-            parts = []
-            for seg in ranges.split(","):
-                seg = seg.strip()
-                if "-" in seg:
-                    a, b = seg.split("-")
-                    parts.append(list(range(int(a) - 1, int(b))))
-                else:
-                    parts.append([int(seg) - 1])
+        try:
+            if ranges.startswith("every:"):
+                step = int(ranges.split(":")[1])
+                if step < 1:
+                    raise ValueError
+                parts = []
+                for start in range(0, total, step):
+                    end = min(start + step, total)
+                    parts.append(list(range(start, end)))
+            else:
+                parts = []
+                for seg in ranges.split(","):
+                    seg = seg.strip()
+                    if not seg:
+                        continue
+                    if "-" in seg:
+                        a_s, b_s = seg.split("-", 1)
+                        a, b = int(a_s), int(b_s)
+                        if a < 1 or b < a or b > total:
+                            raise ValueError
+                        parts.append(list(range(a - 1, b)))
+                    else:
+                        idx = int(seg)
+                        if idx < 1 or idx > total:
+                            raise ValueError
+                        parts.append([idx - 1])
+            if not parts:
+                raise ValueError
+        except ValueError:
+            doc.close()
+            raise HTTPException(400, f"Intervalo de páginas inválido (o PDF possui {total} página(s))")
 
         with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED) as zf:
             for i, pages in enumerate(parts, 1):
@@ -164,6 +188,9 @@ async def split_pdf(
             media_type="application/zip",
             filename="dividido.zip",
         )
+    except HTTPException:
+        cleanup_file(str(src))
+        raise
     except Exception as e:
         cleanup_file(str(src))
         raise HTTPException(500, f"Erro ao dividir PDF: {e}")
@@ -236,6 +263,11 @@ async def extract_pages(
             if 0 <= i < doc.page_count:
                 out.insert_pdf(doc, from_page=i, to_page=i)
 
+        if out.page_count == 0:
+            out.close()
+            doc.close()
+            raise HTTPException(400, f"Nenhuma página válida selecionada (o PDF possui {doc.page_count if not doc.is_closed else 0} página(s))")
+
         out_path = UPLOAD_DIR / f"{uuid.uuid4()}.pdf"
         out.save(str(out_path), garbage=4, deflate=True)
         out.close()
@@ -245,6 +277,9 @@ async def extract_pages(
         background_tasks.add_task(cleanup_file, str(out_path))
 
         return FileResponse(str(out_path), media_type="application/pdf", filename="extraidas.pdf")
+    except HTTPException:
+        cleanup_file(str(src))
+        raise
     except Exception as e:
         cleanup_file(str(src))
         raise HTTPException(500, f"Erro ao extrair páginas: {e}")
@@ -260,12 +295,20 @@ async def organize_pdf(
     src = await save_upload(file)
     try:
         doc = fitz.open(str(src))
-        new_order = [int(p.strip()) - 1 for p in order.split(",")]
+        try:
+            new_order = [int(p.strip()) - 1 for p in order.split(",") if p.strip()]
+        except ValueError:
+            doc.close()
+            raise HTTPException(400, "Ordem de páginas inválida")
+
+        if not new_order or any(i < 0 or i >= doc.page_count for i in new_order):
+            total = doc.page_count
+            doc.close()
+            raise HTTPException(400, f"Ordem de páginas fora do limite (1 a {total})")
 
         out = fitz.open()
         for i in new_order:
-            if 0 <= i < doc.page_count:
-                out.insert_pdf(doc, from_page=i, to_page=i)
+            out.insert_pdf(doc, from_page=i, to_page=i)
 
         out_path = UPLOAD_DIR / f"{uuid.uuid4()}.pdf"
         out.save(str(out_path), garbage=4, deflate=True)
@@ -276,6 +319,9 @@ async def organize_pdf(
         background_tasks.add_task(cleanup_file, str(out_path))
 
         return FileResponse(str(out_path), media_type="application/pdf", filename="organizado.pdf")
+    except HTTPException:
+        cleanup_file(str(src))
+        raise
     except Exception as e:
         cleanup_file(str(src))
         raise HTTPException(500, f"Erro ao organizar PDF: {e}")
@@ -789,17 +835,43 @@ async def repair_pdf(
 
 
 # ── OCR ───────────────────────────────────────────────────────────────────────
+def _find_tesseract() -> Optional[str]:
+    """Localiza o executável do Tesseract OCR no PATH ou nas pastas padrão do Windows."""
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    if os.name == "nt":
+        for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(env)
+            if not base:
+                continue
+            for sub in ("Tesseract-OCR", "Programs/Tesseract-OCR"):
+                p = Path(base) / sub / "tesseract.exe"
+                if p.exists():
+                    return str(p)
+    return None
+
+
 @app.post("/api/ocr")
 async def ocr_pdf(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    lang: str = Form("por"),  # por | eng | por+eng
+    lang: str = Form("por"),  # por | eng | por+eng | spa
 ):
     src = await save_upload(file)
     try:
         import pytesseract
         from PIL import Image
         import io
+
+        tess_bin = _find_tesseract()
+        if not tess_bin:
+            raise HTTPException(
+                503,
+                "O motor Tesseract OCR não está instalado no Windows. "
+                "Instale via 'winget install UB-Mannheim.TesseractOCR' ou em github.com/UB-Mannheim/tesseract/wiki",
+            )
+        pytesseract.pytesseract.tesseract_cmd = tess_bin
 
         doc = fitz.open(str(src))
         out = fitz.open()
@@ -826,9 +898,12 @@ async def ocr_pdf(
         background_tasks.add_task(cleanup_file, str(out_path))
 
         return FileResponse(str(out_path), media_type="application/pdf", filename="ocr.pdf")
+    except HTTPException:
+        cleanup_file(str(src))
+        raise
     except ImportError:
         cleanup_file(str(src))
-        raise HTTPException(503, "Tesseract não instalado. Instale via: choco install tesseract")
+        raise HTTPException(503, "Tesseract não instalado. Instale via: winget install UB-Mannheim.TesseractOCR")
     except Exception as e:
         cleanup_file(str(src))
         raise HTTPException(500, f"Erro ao aplicar OCR: {e}")
@@ -1060,12 +1135,17 @@ async def watermark_pdf(
             w, h = page.rect.width, page.rect.height
             center = fitz.Point(w / 2, h / 2)
             font_size = max(24, min(72, int(w / max(len(text), 1) * 1.4)))
+            tw = fitz.get_text_length(text, fontname="helv", fontsize=font_size)
+            pt = fitz.Point(w / 2 - tw / 2, h / 2 + font_size / 3)
+            # No PyMuPDF, `rotate` só aceita múltiplos de 90°; `morph` gira em qualquer ângulo (ex.: 45°) em torno do centro!
+            morph = (center, fitz.Matrix(-angle)) if angle else None
             page.insert_text(
-                center,
+                pt,
                 text,
+                fontname="helv",
                 fontsize=font_size,
                 color=rgb,
-                rotate=angle,
+                morph=morph,
                 overlay=True,
                 fill_opacity=opacity,
             )
@@ -1145,9 +1225,17 @@ def _sign_doc_path(doc_id: str) -> Path:
 async def sign_prepare(file: UploadFile = File(...)):
     doc_id = uuid.uuid4().hex
     dest = UPLOAD_DIR / f"sign_{doc_id}.pdf"
-    async with aiofiles.open(dest, "wb") as f:
-        while chunk := await file.read(1024 * 1024):
-            await f.write(chunk)
+    total = 0
+    try:
+        async with aiofiles.open(dest, "wb") as f:
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > MAX_FILE_SIZE:
+                    raise HTTPException(413, "O arquivo excede o limite máximo de 300 MB")
+                await f.write(chunk)
+    except Exception:
+        cleanup_file(str(dest))
+        raise
     try:
         doc = fitz.open(str(dest))
         if doc.needs_pass:

@@ -28,7 +28,13 @@ const style = document.createElement('style');
 style.textContent = `@keyframes toastOut { to { opacity:0; transform:translateX(16px) scale(.96); } }`;
 document.head.appendChild(style);
 
+let _modalCloseTimer = null;
 function openModal(html) {
+  if (_modalCloseTimer) {
+    clearTimeout(_modalCloseTimer);
+    _modalCloseTimer = null;
+  }
+  document.getElementById('modal').classList.remove('modal-wide');
   document.getElementById('modalContent').innerHTML = html;
   document.getElementById('modalOverlay').classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -42,9 +48,13 @@ function closeModal() {
     try { window.__onModalClose(); } catch {}
     window.__onModalClose = null;
   }
-  setTimeout(() => {
-    document.getElementById('modalContent').innerHTML = '';
-    document.getElementById('modal').classList.remove('modal-wide');
+  if (_modalCloseTimer) clearTimeout(_modalCloseTimer);
+  _modalCloseTimer = setTimeout(() => {
+    _modalCloseTimer = null;
+    if (!overlay.classList.contains('open')) {
+      document.getElementById('modalContent').innerHTML = '';
+      document.getElementById('modal').classList.remove('modal-wide');
+    }
   }, 250);
 }
 
@@ -1151,16 +1161,16 @@ function toolWatermark() {
   document.getElementById('opacityRange').oninput = function() {
     document.getElementById('opacityVal').textContent = this.value + '%';
   };
-  document.querySelectorAll('[data-color]').forEach(btn => {
+  document.querySelectorAll('#modalContent [data-color]').forEach(btn => {
     btn.onclick = () => {
-      document.querySelectorAll('[data-color]').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#modalContent [data-color]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       wmColor = btn.dataset.color;
     };
   });
-  document.querySelectorAll('[data-ang]').forEach(btn => {
+  document.querySelectorAll('#modalContent [data-ang]').forEach(btn => {
     btn.onclick = () => {
-      document.querySelectorAll('[data-ang]').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#modalContent [data-ang]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       wmAngle = +btn.dataset.ang;
     };
@@ -1807,11 +1817,11 @@ function showAutor() {
     </div>
     <div class="doc-section">
       <h3>Filosofia técnica</h3>
-      <p>Stack baseada em FastAPI (Python) com bibliotecas maduras (PyMuPDF, pikepdf, Pillow, Tesseract) e frontend em HTML/CSS/JS puros — sem dependências de framework, garantindo longevidade do código e zero supply-chain risk.</p>
+      <p>Stack baseada em FastAPI (Python) com bibliotecas maduras (PyMuPDF, pikepdf, pyHanko, Pillow, Tesseract) e frontend em HTML/CSS/JS puros — sem dependências pesadas de framework, garantindo leveza e longevidade do código.</p>
     </div>
     <div class="doc-section doc-contact">
-      <h3>Contato</h3>
-      <p>Sugestões, parcerias e licenciamento corporativo: entre em contato pelo canal acordado com o seu fornecedor da licença.</p>
+      <h3>Código Aberto &amp; Comunidade</h3>
+      <p>O PDF Flow é um projeto <strong>gratuito e open-source</strong> (Licença MIT). Sugestões, issues e contribuições são bem-vindas no repositório oficial: <a href="https://github.com/jhonylira/PDF_FLOW-" target="_blank" rel="noopener">github.com/jhonylira/PDF_FLOW-</a>.</p>
     </div>
   `);
 }
@@ -1859,16 +1869,16 @@ function showFAQ() {
       </details>
 
       <details class="doc-q">
-        <summary>Posso usar comercialmente?</summary>
+        <summary>Posso baixar, usar comercialmente e compartilhar?</summary>
         <div class="doc-q-body">
-          <p>Sim, mediante licença válida. Para uso corporativo em múltiplas estações ou redistribuição interna, consulte os termos comerciais com o fornecedor da licença.</p>
+          <p><strong>Sim!</strong> O PDF Flow é <strong>gratuito e de código aberto</strong> (Licença MIT) — livre para uso pessoal, acadêmico, profissional, corporativo ou governamental em quantas máquinas quiser.</p>
         </div>
       </details>
 
       <details class="doc-q">
         <summary>O OCR funciona em quais idiomas?</summary>
         <div class="doc-q-body">
-          <p>Português, Inglês, Espanhol e a combinação Português+Inglês. O motor utilizado é o Tesseract (open-source, do Google), que precisa estar instalado separadamente — basta executar <code>choco install tesseract</code> ou baixar do site oficial.</p>
+          <p>Português, Inglês, Espanhol e a combinação Português+Inglês. O motor utilizado é o Tesseract (open-source), que pode ser instalado separadamente via <code>winget install UB-Mannheim.TesseractOCR</code> ou baixado do repositório oficial do UB-Mannheim.</p>
         </div>
       </details>
 
@@ -1887,9 +1897,9 @@ function showFAQ() {
       </details>
 
       <details class="doc-q">
-        <summary>Como obter suporte técnico?</summary>
+        <summary>Como reportar bugs ou sugerir melhorias?</summary>
         <div class="doc-q-body">
-          <p>Entre em contato pelo canal acordado com seu fornecedor da licença. Inclua sempre: versão do PDF Flow, versão do Windows, descrição do problema e (se aplicável) um PDF de exemplo que reproduza o erro.</p>
+          <p>Abra uma <em>Issue</em> no repositório oficial no GitHub (<a href="https://github.com/jhonylira/PDF_FLOW-" target="_blank" rel="noopener">github.com/jhonylira/PDF_FLOW-</a>) informando a versão do PDF Flow, versão do Windows e a descrição do problema.</p>
         </div>
       </details>
 
@@ -1981,9 +1991,8 @@ function showTermos() {
     </div>
 
     <div class="doc-section">
-      <h3>1. Licença de uso</h3>
-      <p>O PDF Flow é fornecido sob licença <strong>proprietária</strong>. A aquisição da licença concede ao usuário o direito de uso pessoal ou corporativo, <strong>não-transferível</strong> e <strong>não-exclusivo</strong>, conforme os termos comerciais acordados.</p>
-      <p>É <strong>vedado</strong>: revender, distribuir, modificar, descompilar ou fazer engenharia reversa do software sem autorização expressa por escrito do autor.</p>
+      <h3>1. Licença Livre (Open Source — MIT)</h3>
+      <p>O PDF Flow é distribuído gratuitamente sob a <strong>Licença MIT</strong>. Qualquer pessoa ou organização pode baixar, instalar, usar (inclusive para fins profissionais e comerciais), estudar, modificar e redistribuir o software livremente, mantendo o aviso de direitos autorais e de licença originais.</p>
     </div>
 
     <div class="doc-section">
@@ -1998,8 +2007,8 @@ function showTermos() {
     </div>
 
     <div class="doc-section">
-      <h3>3. Garantias e responsabilidades</h3>
-      <p>O software é fornecido <strong>"NO ESTADO EM QUE SE ENCONTRA"</strong> (<em>"as is"</em>), sem garantias expressas ou implícitas de adequação a fins específicos, ininterruptibilidade ou ausência total de erros.</p>
+      <h3>3. Isenção de garantias e responsabilidades</h3>
+      <p>Conforme a Licença MIT, o software é fornecido <strong>"NO ESTADO EM QUE SE ENCONTRA"</strong> (<em>"as is"</em>), sem garantias expressas ou implícitas de adequação a fins específicos, ininterruptibilidade ou ausência total de erros.</p>
       <p>O autor <strong>não se responsabiliza</strong> por:</p>
       <ul>
         <li>Perda, corrupção ou danos a arquivos durante o processamento</li>
@@ -2011,24 +2020,9 @@ function showTermos() {
     </div>
 
     <div class="doc-section">
-      <h3>4. Propriedade intelectual</h3>
-      <p>Todos os direitos sobre o código-fonte, identidade visual, marca <em>"PDF Flow"</em> e materiais associados pertencem ao <strong>Arquiteto J.M.C.L</strong>. Bibliotecas de terceiros utilizadas mantêm suas respectivas licenças (PyMuPDF/AGPL, pikepdf/MPL, Pillow/HPND, FastAPI/MIT, Tesseract/Apache 2.0).</p>
-    </div>
-
-    <div class="doc-section">
-      <h3>5. Limitação de uso comercial</h3>
-      <p>O uso em ambiente corporativo, em servidores compartilhados ou para prestação de serviços a terceiros requer <strong>licença comercial específica</strong>. Consulte o fornecedor para condições.</p>
-    </div>
-
-    <div class="doc-section">
-      <h3>6. Foro e legislação aplicável</h3>
-      <p>Estes termos são regidos pelas leis da <strong>República Federativa do Brasil</strong>. Eventuais litígios serão dirimidos no foro da comarca do estabelecimento do autor, com renúncia a qualquer outro, por mais privilegiado que seja.</p>
-    </div>
-
-    <div class="doc-section">
-      <h3>7. Vigência e rescisão</h3>
-      <p>Estes termos vigoram pelo prazo da licença adquirida. O descumprimento de qualquer cláusula resulta em rescisão automática, com obrigação de remoção do software de todas as estações onde estiver instalado.</p>
-      <p class="doc-footnote">Versão dos termos: 1.1.0 — vigente desde maio de 2026</p>
+      <h3>4. Créditos e bibliotecas de terceiros</h3>
+      <p>Projeto idealizado e desenvolvido por <strong>Arquiteto J.M.C.L</strong> (<a href="https://github.com/jhonylira/PDF_FLOW-" target="_blank" rel="noopener">github.com/jhonylira/PDF_FLOW-</a>). Bibliotecas open-source utilizadas mantêm suas respectivas licenças (PyMuPDF/AGPL-3.0, pikepdf/MPL-2.0, pyHanko/MIT, Pillow/MIT-CMU, FastAPI/MIT, Tesseract/Apache-2.0).</p>
+      <p class="doc-footnote">Versão dos termos: 1.2.6 — Licença MIT</p>
     </div>
   `);
 }

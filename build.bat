@@ -69,8 +69,12 @@ if exist "build\PDFFlow" rmdir /s /q "build\PDFFlow"
 
 :: ── Rodar PyInstaller ────────────────────────────────────────────
 echo [5/6] Empacotando com PyInstaller (3-8 min, aguarde)...
-venv\Scripts\pyinstaller pdf_flow.spec --noconfirm --clean
-if errorlevel 1 (
+set PYI_WORK=%TEMP%\pdfflow_pyi_work
+if exist "!PYI_WORK!" rmdir /s /q "!PYI_WORK!"
+venv\Scripts\pyinstaller pdf_flow.spec --noconfirm --workpath "!PYI_WORK!"
+set PYI_ERR=!ERRORLEVEL!
+if exist "!PYI_WORK!" rmdir /s /q "!PYI_WORK!"
+if not "!PYI_ERR!"=="0" (
     echo.
     echo [ERRO] PyInstaller falhou. Veja o log acima.
     pause & exit /b 1
@@ -97,8 +101,9 @@ if "!INNO!"=="" (
     ) else (
         echo.
         echo  =====================================================
-        echo   [OK] Instalador: dist\PDFFlow_Setup_v1.2.5.exe
+        echo   [OK] Instalador: dist\PDFFlow_Setup_v1.2.6.exe
         echo  =====================================================
+        if exist "dist\PDFFlow" rmdir /s /q "dist\PDFFlow"
     )
 )
 

@@ -56,3 +56,6 @@ htmlcov/
 # ── Assets gerados (ícones são regenerados pelo build)
 assets/icon.ico
 assets/icon.png
+
+# ── Notas locais privadas ────────────────────────────
+LOCALIZACAO_NO_DRIVE.md

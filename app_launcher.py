@@ -148,7 +148,7 @@ def generate_ico(path: str):
 # ── TRAY ICON ─────────────────────────────────────────────────────────────
 # A versão na URL faz o navegador tratar cada versão do app como uma página
 # nova, ignorando HTML antigo guardado em cache após uma atualização.
-APP_VERSION = '1.2.5'
+APP_VERSION = '1.2.6'
 APP_URL = f'http://127.0.0.1:8000/?v={APP_VERSION}'
 
 
