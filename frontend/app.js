@@ -1211,7 +1211,10 @@ function toolSign() {
             <div class="sign-stage" id="signStage">
               <img id="signImg" alt="Pré-visualização da página" draggable="false">
               <div class="sign-box" id="signBox">
-                <div class="sign-box-clip"><div class="sign-box-label">Assinatura</div></div>
+                <div class="sign-box-badge" id="signBoxBadge" hidden></div>
+                <div class="sign-box-clip">
+                  <div class="sign-box-preview" id="signBoxPreview"></div>
+                </div>
                 <div class="sign-box-handle handle-nw" data-dir="nw" title="Redimensionar"></div>
                 <div class="sign-box-handle handle-ne" data-dir="ne" title="Redimensionar"></div>
                 <div class="sign-box-handle handle-sw" data-dir="sw" title="Redimensionar"></div>
@@ -1220,7 +1223,7 @@ function toolSign() {
               <div class="sign-loading" id="signLoading">Carregando página...</div>
             </div>
           </div>
-          <div class="hint">Role o scroll do mouse sobre a página para dar <strong>zoom</strong> no carimbo da prancha; segure <strong>Espaço</strong> (ou o botão do meio / 🖐) e arraste para mover a folha. Puxe qualquer um dos 4 cantos para ajustar o tamanho exato.</div>
+          <div class="hint"><span>Role o scroll do mouse sobre a página para dar <strong>zoom</strong> no carimbo da prancha; segure <strong>Espaço</strong> (ou o botão do meio / 🖐) e arraste para mover a folha. Puxe qualquer um dos 4 cantos para ajustar o tamanho exato.</span></div>
         </div>
       </div>
 
@@ -1300,6 +1303,7 @@ function toolSign() {
     box: { x: 0.55, y: 0.82, w: 0.38, h: 0.1 },
     cert: null, certOk: false, allPages: false,
     zoom: 1, panMode: false, hqLoadedPage: 0,
+    winSubject: '', pfxSubject: '',
   };
   const $ = id => document.getElementById(id);
 
@@ -1330,12 +1334,42 @@ function toolSign() {
     if (st.docId) fetch(`${API}/api/sign/${st.docId}`, { method: 'DELETE' }).catch(() => {});
   };
 
+  function currentSignerLabel() {
+    if (st.mode === 'win' && st.winSubject) return st.winSubject;
+    if (st.mode === 'pfx' && st.pfxSubject) return st.pfxSubject;
+    return 'NOME DO TITULAR DO CERTIFICADO';
+  }
+
+  function fitPreviewText() {
+    const pv = $('signBoxPreview'), boxEl = $('signBox');
+    if (!pv || !boxEl || !$('signVisible')?.checked) return;
+    const lines = [
+      'Assinado digitalmente por:',
+      currentSignerLabel(),
+      'Data: ' + new Date().toLocaleString('pt-BR'),
+    ];
+    const r = $('signReason')?.value.trim();
+    const l = $('signLocation')?.value.trim();
+    if (r) lines.push('Motivo: ' + r);
+    if (l) lines.push('Local: ' + l);
+    pv.textContent = lines.join('\n');
+    pv.style.transform = 'scale(1)';
+    const bw = boxEl.clientWidth || 1, bh = boxEl.clientHeight || 1;
+    const nw = pv.offsetWidth || 1, nh = pv.offsetHeight || 1;
+    const sc = Math.min(bw / nw, bh / nh) * 0.96;
+    pv.style.transform = `scale(${Math.max(sc, 0.04).toFixed(4)})`;
+  }
+
   function updateScopeUI() {
     const n = st.pages.length;
     const allTab = $('tabAllPages');
     if (allTab) allTab.textContent = n > 1 ? `📑 Todas as páginas (${n})` : '📑 Todas as páginas';
-    const boxLbl = document.querySelector('#signBox .sign-box-label');
-    if (boxLbl) boxLbl.textContent = (st.allPages && n > 1) ? `Assinatura (${n} págs)` : 'Assinatura';
+    const badge = $('signBoxBadge');
+    if (badge) {
+      const showBadge = st.allPages && n > 1;
+      badge.hidden = !showBadge;
+      if (showBadge) badge.textContent = `Todas as ${n} páginas`;
+    }
     const hint = $('signScopeHint');
     if (hint) {
       hint.textContent = st.allPages
@@ -1348,6 +1382,7 @@ function toolSign() {
         ? `Assinar todas as páginas (${n})`
         : 'Assinar PDF';
     }
+    fitPreviewText();
   }
 
   function updateBtn() {
@@ -1408,20 +1443,23 @@ function toolSign() {
   const vp = $('signViewport');
   const stage = $('signStage');
 
-  function baseStageWidth() {
+  function baseStageDims() {
     const [pw, ph] = st.pages[st.page - 1] || [595, 842];
-    const availW = Math.max(260, (vp.clientWidth || 560) - 16);
-    const maxH = Math.max(300, Math.round(window.innerHeight * 0.66));
-    return Math.min(availW, Math.round(maxH * (pw / ph)));
+    const colW = ($('signPreviewWrap')?.clientWidth || vp.clientWidth || 560) - 18;
+    const availW = Math.max(240, colW);
+    const maxH = Math.max(280, Math.round(window.innerHeight * 0.64));
+    const fitW = Math.min(availW, Math.round(maxH * (pw / ph)));
+    const fitH = Math.round(fitW * (ph / pw));
+    return [fitW, fitH];
   }
 
   function applyStageSize() {
     if (!st.pages.length || !$('signViewport')) return;
-    const [pw, ph] = st.pages[st.page - 1];
-    const wPx = Math.round(baseStageWidth() * st.zoom);
-    const hPx = Math.round(wPx * (ph / pw));
-    stage.style.width = wPx + 'px';
-    stage.style.height = hPx + 'px';
+    const [fitW, fitH] = baseStageDims();
+    // Fixa a altura do viewport exatamente na altura 100% da folha: zero espaço morto e zero deriva no zoom!
+    vp.style.height = (fitH + 18) + 'px';
+    stage.style.width  = Math.round(fitW * st.zoom) + 'px';
+    stage.style.height = Math.round(fitH * st.zoom) + 'px';
     renderBox();
   }
   window.addEventListener('resize', applyStageSize);
@@ -1446,20 +1484,26 @@ function toolSign() {
   function setZoom(newZoom, clientX, clientY) {
     if (!st.pages.length) return;
     const z = clamp(Math.round(newZoom * 100) / 100, 1, 8);
-    const vr = vp.getBoundingClientRect();
-    const sr = stage.getBoundingClientRect();
-    const cx = clientX !== undefined ? clientX : (vr.left + vr.width / 2);
-    const cy = clientY !== undefined ? clientY : (vr.top + vr.height / 2);
-    const fx = sr.width > 0 ? clamp((cx - sr.left) / sr.width, 0, 1) : 0.5;
-    const fy = sr.height > 0 ? clamp((cy - sr.top) / sr.height, 0, 1) : 0.5;
-    const offX = cx - vr.left;
-    const offY = cy - vr.top;
+    const srBefore = stage.getBoundingClientRect();
+    let fx, fy;
+    if (clientX !== undefined && clientY !== undefined && srBefore.width > 0 && srBefore.height > 0) {
+      fx = clamp((clientX - srBefore.left) / srBefore.width, 0, 1);
+      fy = clamp((clientY - srBefore.top)  / srBefore.height, 0, 1);
+    } else {
+      // Botões + / −: centraliza o zoom direto sobre o retângulo de assinatura!
+      fx = clamp(st.box.x + st.box.w / 2, 0, 1);
+      fy = clamp(st.box.y + st.box.h / 2, 0, 1);
+    }
 
     st.zoom = z;
     applyStageSize();
 
-    vp.scrollLeft = Math.max(0, stage.offsetLeft + fx * stage.offsetWidth  - offX);
-    vp.scrollTop  = Math.max(0, stage.offsetTop  + fy * stage.offsetHeight - offY);
+    const srAfter = stage.getBoundingClientRect();
+    const vrAfter = vp.getBoundingClientRect();
+    const targetX = clientX !== undefined ? clientX : (vrAfter.left + vp.clientWidth  / 2);
+    const targetY = clientY !== undefined ? clientY : (vrAfter.top  + vp.clientHeight / 2);
+    vp.scrollLeft = Math.max(0, vp.scrollLeft + (srAfter.left + fx * srAfter.width)  - targetX);
+    vp.scrollTop  = Math.max(0, vp.scrollTop  + (srAfter.top  + fy * srAfter.height) - targetY);
 
     $('zmReset').textContent = Math.round(z * 100) + '%';
     $('zmOut').disabled = z <= 1;
@@ -1511,14 +1555,12 @@ function toolSign() {
     el.style.left = (b.x * 100) + '%';  el.style.top = (b.y * 100) + '%';
     el.style.width = (b.w * 100) + '%'; el.style.height = (b.h * 100) + '%';
     el.style.display = vis ? '' : 'none';
-    // Esconde o rótulo textual quando a caixa estiver muito estreita na tela para não poluir a leitura
-    const pxW = (stage.offsetWidth || 500) * b.w;
-    const pxH = (stage.offsetHeight || 500) * b.h;
-    el.classList.toggle('is-compact', pxW < 64 || pxH < 22);
     if ($('signPagesGroup')) $('signPagesGroup').hidden = !vis;
     updateScopeUI();
   }
   $('signVisible').onchange = renderBox;
+  $('signReason').oninput = fitPreviewText;
+  $('signLocation').oninput = fitPreviewText;
 
   document.querySelectorAll('#signScopeTabs .cert-tab').forEach(tab => {
     tab.onclick = () => {
@@ -1637,7 +1679,7 @@ function toolSign() {
                      : '<span class="cert-good">Válido</span>';
         return `
         <label class="win-cert ${bad ? 'is-disabled' : ''}">
-          <input type="radio" name="winCert" value="${c.thumbprint}" ${bad ? 'disabled' : ''}>
+          <input type="radio" name="winCert" value="${c.thumbprint}" data-subject="${esc(c.subject)}" ${bad ? 'disabled' : ''}>
           <div class="win-cert-body">
             <strong>${esc(c.subject)}</strong>
             <span>${esc(c.issuer)}${c.icp_brasil ? ' · ICP-Brasil' : ''}</span>
@@ -1646,11 +1688,11 @@ function toolSign() {
         </label>`;
       }).join('') + `<a href="#" class="win-reload" id="winReload">↻ Procurar novamente</a>`;
       box.querySelectorAll('input[name=winCert]').forEach(rb => {
-        rb.onchange = () => { st.winThumb = rb.value; updateBtn(); };
+        rb.onchange = () => { st.winThumb = rb.value; st.winSubject = rb.dataset.subject || ''; updateBtn(); };
       });
       // pré-seleciona o primeiro válido (lista já vem ordenada pelo servidor)
       const first = box.querySelector('input[name=winCert]:not(:disabled)');
-      if (first) { first.checked = true; st.winThumb = first.value; }
+      if (first) { first.checked = true; st.winThumb = first.value; st.winSubject = first.dataset.subject || ''; }
       $('winReload').onclick = e => { e.preventDefault(); loadWinCerts(); };
       updateBtn();
     } catch (e) {
@@ -1660,7 +1702,7 @@ function toolSign() {
   loadWinCerts();
 
   makeDropZone('dzCert', { list: 'flCert', single: true, onChange: fs => {
-    st.cert = fs[0] || null; st.certOk = false; $('certCard').innerHTML = '';
+    st.cert = fs[0] || null; st.certOk = false; st.pfxSubject = ''; $('certCard').innerHTML = '';
     updateBtn();
     if (st.cert && $('certPass').value) checkCert();
     else if (st.cert) $('certPass').focus();
@@ -1683,6 +1725,8 @@ function toolSign() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || 'Certificado inválido');
       st.certOk = !j.expired;
+      st.pfxSubject = j.subject || '';
+      fitPreviewText();
       const status = j.expired ? `<span class="cert-bad">Expirado</span>`
                    : j.not_yet_valid ? `<span class="cert-bad">Ainda não válido</span>`
                    : `<span class="cert-good">Válido</span>`;
@@ -2018,8 +2062,13 @@ document.querySelectorAll('.tool-card').forEach(card => {
 });
 
 document.getElementById('modalClose').onclick = closeModal;
+let _overlayDown = false;
+document.getElementById('modalOverlay').addEventListener('pointerdown', e => {
+  _overlayDown = (e.target === document.getElementById('modalOverlay'));
+});
 document.getElementById('modalOverlay').onclick = e => {
-  if (e.target === document.getElementById('modalOverlay')) closeModal();
+  if (_overlayDown && e.target === document.getElementById('modalOverlay')) closeModal();
+  _overlayDown = false;
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeHistory(); } });
 

@@ -1738,14 +1738,13 @@ body, .tool-card, .modal, .drop-zone, .toast, .level-btn, .size-btn,
 
 .sign-viewport {
   position: relative; width: 100%;
-  max-height: 70vh;
   overflow: auto;
   background: var(--surface2, #f1f2f6);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 8px;
   box-sizing: border-box;
-  display: flex;
+  display: block;
   scrollbar-width: thin;
 }
 .sign-viewport.is-panning { cursor: grab; }
@@ -1759,7 +1758,7 @@ body, .tool-card, .modal, .drop-zone, .toast, .level-btn, .size-btn,
 
 .sign-stage {
   position: relative;
-  margin: auto;
+  margin: 0 auto;
   flex-shrink: 0;
   background: #fff;
   box-shadow: var(--shadow-sm);
@@ -1776,21 +1775,34 @@ body, .tool-card, .modal, .drop-zone, .toast, .level-btn, .size-btn,
 .sign-box {
   position: absolute;
   border: 1.5px dashed var(--indigo);
-  background: rgba(99,102,241,.14);
+  background: rgba(99,102,241,.10);
   border-radius: 3px;
   cursor: move;
   box-sizing: border-box;
 }
+.sign-box-badge {
+  position: absolute; top: -18px; left: -1px;
+  background: var(--indigo); color: #fff;
+  font-size: .62rem; font-weight: 700; line-height: 1;
+  padding: 2px 6px; border-radius: 3px;
+  white-space: nowrap; pointer-events: none;
+  box-shadow: var(--shadow-xs);
+}
+.sign-box-badge[hidden] { display: none; }
 .sign-box-clip {
   position: absolute; inset: 0; overflow: hidden; pointer-events: none;
-  display: flex; align-items: center; justify-content: center; padding: 1px 3px;
+  display: flex; align-items: center; justify-content: center;
 }
-.sign-box-label {
-  font-size: .66rem; font-weight: 700; color: var(--indigo);
-  text-transform: uppercase; letter-spacing: .04em; pointer-events: none;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+.sign-box-preview {
+  font-family: 'Courier New', Consolas, monospace;
+  font-size: 11px; line-height: 1.28; font-weight: 600;
+  color: #1e1b4b;
+  white-space: pre;
+  text-align: left;
+  transform-origin: center center;
+  pointer-events: none;
+  flex-shrink: 0;
 }
-.sign-box.is-compact .sign-box-label { display: none; }
 .sign-box-handle {
   position: absolute;
   width: 10px; height: 10px; border-radius: 50%;

@@ -1312,7 +1312,9 @@ def _sign_pdf_sync(
     from pyhanko.sign.timestamps import HTTPTimeStamper
     from pyhanko.pdf_utils import generic
     from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
-    from pyhanko.pdf_utils.layout import BoxConstraints
+    from pyhanko.pdf_utils.layout import (
+        AxisAlignment, BoxConstraints, InnerScaling, Margins, SimpleBoxLayoutRule,
+    )
     from pyhanko.pdf_utils.text import TextBoxStyle
 
     signer = signer_factory()
@@ -1372,6 +1374,12 @@ def _sign_pdf_sync(
         stamp_text = "\n".join(lines)
         ts_fmt = "%d/%m/%Y %H:%M:%S %z"
         RotatedCls = _rotated_stamp_style_cls()
+        fit_layout = SimpleBoxLayoutRule(
+            x_align=AxisAlignment.ALIGN_MID,
+            y_align=AxisAlignment.ALIGN_MID,
+            margins=Margins(left=0, right=0, top=0, bottom=0),
+            inner_content_scaling=InnerScaling.STRETCH_TO_FIT,
+        )
 
         def _make_style(rot: int):
             return RotatedCls(
@@ -1379,6 +1387,7 @@ def _sign_pdf_sync(
                 stamp_text=stamp_text,
                 timestamp_format=ts_fmt,
                 border_width=0,
+                inner_content_layout=fit_layout,
                 text_box_style=TextBoxStyle(font_size=8, border_width=0),
             )
 
